@@ -6,6 +6,33 @@ matching wineserver, and enough disk space for each app's Windows files.
 Use a trusted installer or portable executable. A Wine prefix keeps settings
 separate. **It does not restrict access to your files or network.**
 
+## Add an app without the terminal
+
+Choose **Add Windows App** from the setup shortcut’s actions, or run
+`omarchohard win add`. The picker needs Python, python-gobject, GTK 4 and
+libadwaita. Select the file, check the launcher name and choose how to open it.
+
+* **Portable app** keeps the EXE in place. Adding it prepares its Windows
+  files without running the EXE. Keep its folder where it is.
+* **Installer** saves a private copy of a standalone EXE or MSI in the app
+  folder. If setup needs neighboring files, use the terminal instructions
+  below to run it in its original directory. Wait for every installer window
+  to finish. Click **Installation finished**, select the installed program
+  and add it to your launcher.
+  Installers control the appearance and behavior of their own windows.
+
+Closing during preparation stops the next step. Once the installer is running,
+cancel in its own window. The app folder stays available for repair. Use
+`win list` and `win pin` below to finish with the same name.
+
+## Open a Linux document
+
+Use **Open File** in the pinned shortcut’s actions, drag files onto the
+shortcut where supported, or run `omarchohard win open Editor "$HOME/Documents/Notes.txt"`.
+The app edits the original through Wine’s Z drive. Saving can overwrite
+it. Omarchohard leaves file associations alone. Use local files with names
+that Windows accepts and keep Z mapped to the Linux root.
+
 ## Portable program
 
 Keep the program and its supporting files together. Pin the executable,
