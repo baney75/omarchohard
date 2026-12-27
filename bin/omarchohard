@@ -12,10 +12,15 @@ OH_SHARE=$OH_ROOT/share/omarchohard
 # arguments still go through the full router, as do non-web preferences.
 # shellcheck source=/dev/null
 source "$OH_LIB/common.sh"
-modules=(apps browser integrate open onedrive release doctor desktop native setup agent share)
+modules=(apps browser workspace integrate open onedrive release doctor desktop native setup agent share)
 case ${1:-} in
+win) modules=(windows) ;;
+ready) modules=(ready) ;;
 version | --version | -V | help | --help | -h) modules=() ;;
-launch) modules=(apps browser integrate) ;;
+launch)
+  modules=(apps browser integrate)
+  (($# < 3)) || modules+=(open workspace)
+  ;;
 open)
   oh_config_load
   if [[ $# == 3 && $2 == --app && ${OH_CFG[open_with]} == web ]]; then
@@ -30,7 +35,7 @@ done
 
 usage() {
   cat <<EOF
-omarchohard $(oh_version) - Microsoft 365 on Omarchy
+omarchohard $(oh_version) - School, work and Microsoft 365 on Omarchy
 
 Usage: omarchohard <command> [options]
 
@@ -46,11 +51,17 @@ Everyday
   install [--isolated] [--no-mail] [--prewarm] [--apps word,excel,teams|all]
                          Add Word, Excel, PowerPoint, Outlook, OneNote, Teams
                          and OneDrive to the launcher and set file handlers
-  login [--email ADDR]   Open the Microsoft sign-in page once (SSO)
+  apps [pick|repair]     Browse school and office apps or choose launchers
+  add student|office|google  Add a bundle, or name apps such as gmail slack zoom
+  portal NAME HTTPS_URL  Connect school, work, canvas, moodle or blackboard
+  login [--email ADDR]   Open Microsoft sign-in in your selected browser profile
+  login google|APP       Sign in to Google, a portal or an app in that profile
+  new doc|sheet|slides   Create a Google document, spreadsheet or presentation
   launch APP [URL]       Open or focus an app (word, excel, powerpoint,
                          outlook, onenote, teams, onedrive, m365)
   open FILE|URL          Open a document in the right app
   doctor [--json]        Check every launcher, handler and service
+  ready [meetings|research|all]  Check screen sharing or local citation tools
   share [--link] FILE    Share through OneDrive (also in Files: right-click, Scripts)
   add APP... | remove APP...
                          Choose which apps are installed (teams, onenote, ...)
@@ -68,6 +79,17 @@ Speed and agents
   probe [--json]         What this device has and what omarchohard recommends
   optimize [--apply]     Tune cache size and prewarm for this device
   prewarm on|off|status  Keep the browser resident so apps open in ~0.2 s
+
+Windows apps (experimental, local Wine)
+  win add                Pick a Windows app or installer from Files
+  win open NAME FILE...  Open local documents in the pinned application
+  win setup NAME FILE    Run a trusted .exe or .msi installer
+  win list NAME          Find programs installed in this app's prefix
+  win pin NAME EXE       Add the installed or portable .exe to the launcher
+  win run NAME [EXE]     Start the pin or run an .exe once
+  win graphics NAME [auto|software|mesa|nvidia]  Show or select graphics
+  win warm NAME          Keep this Wine session ready for 30 idle seconds
+  win unpin NAME         Remove the shortcut and keep the files
 
 Native Office (Microsoft's desktop apps on Linux under Wine, no VM)
   native check | status [--json] | run APP [FILE...] | prefer on|off
@@ -107,6 +129,9 @@ main() {
   open | launch | doctor | login | share) oh_install_refresh ;;
   esac
   case $cmd in
+  apps) oh_apps_menu "$@" ;;
+  portal) oh_portal "$@" ;;
+  new) oh_new "$@" ;;
   setup) oh_setup "$@" ;;
   probe) oh_probe "$@" ;;
   optimize) oh_optimize "$@" ;;
@@ -121,9 +146,11 @@ main() {
   launch) oh_launch "$@" ;;
   open) oh_open "$@" ;;
   doctor) oh_doctor "$@" ;;
+  ready) oh_ready "$@" ;;
   onedrive) oh_onedrive "$@" ;;
   prewarm) oh_prewarm "$@" ;;
   desktop) oh_desktop "$@" ;;
+  win) oh_windows "$@" ;;
   native) oh_native "$@" ;;
   channel) oh_channel "$@" ;;
   update) oh_update "$@" ;;

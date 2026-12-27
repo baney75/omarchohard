@@ -190,6 +190,9 @@ oh_setup_entry_write() {
     printf 'Exec=%s setup --gui\n' "$(oh_desktop_exec_arg "$bin")"
     printf 'Icon=omarchohard\nTerminal=false\nCategories=Settings;Office;\n'
     printf 'Keywords=Microsoft;Office;365;OneDrive;setup;sign in;\n'
+    if [[ -f $OH_SHARE/add-app.py ]]; then
+      printf 'Actions=AddWindows;\n\n[Desktop Action AddWindows]\nName=Add Windows App…\nExec=%s win add\n' "$(oh_desktop_exec_arg "$bin")"
+    fi
   } >"$file"
   oh_manifest_add "$file"
 }
@@ -623,6 +626,9 @@ oh_setup() {
     else
       oh_say "Sign in next: $signin_note${want_email:+ (as $want_email)}"
     fi
+  fi
+  if ((! json)) && oh_ui_interactive; then
+    oh_say "More apps: run omarchohard apps pick for Google, study and office tools."
   fi
   if ((pause)) && oh_ui_interactive; then
     read -r -s -n 1 -p "Press any key to close." <&"$OH_TTY_FD" || true
