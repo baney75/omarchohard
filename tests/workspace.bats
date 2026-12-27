@@ -9,7 +9,9 @@ setup() {
 @test "bundles are additive and never claim user handlers or change Office choices" {
   oh_install_quiet --apps word,teams --no-mail
   cp "$MIMEAPPS" "$HOME/before"
-  "$OH" add student slack
+  "$OH" add student
+  grep -Fxq workspace=gmail,drive,docs,sheets,slides,calendar,classroom,scholar,zotero,overleaf,zoom "$cfg"
+  "$OH" add slack
   "$OH" add office google
   "$OH" add student
   for id in gmail drive docs sheets slides classroom calendar meet keep forms slack zoom notion scholar overleaf zotero trello; do
@@ -28,7 +30,7 @@ setup() {
 
 @test "pick, list and repair missing apps without an interactive login" {
   oh_install_quiet
-  printf '1 2\n' >"$HOME/answers"
+  printf '4 5\n' >"$HOME/answers"
   OMARCHOHARD_NO_GUM=1 OMARCHOHARD_TTY="$HOME/answers" "$OH" apps pick
   run "$OH" apps
   [[ $output == *'+ gmail'* && $output == *'+ drive'* && $output != *'+ docs'* ]]
@@ -55,16 +57,16 @@ setup() {
   run "$OH" login
   [[ $output == *--new-window*login_hint*person* ]]
   run "$OH" open --app classroom
-  [[ $output == *--profile-directory=Omarchohard*--app=https://classroom.google.com/* ]]
+  [[ $output == *--profile-directory=Omarchohard*--new-window*https://classroom.google.com/* ]]
   run "$OH" new sheet
-  [[ $output == *--app=https://sheets.new/* ]]
+  [[ $output == *--new-window*https://sheets.new/* ]]
   run "$OH" login google --email person@example.edu
   [ "$status" -ne 0 ]
 }
 
 @test "refuse unsafe portals and invalid batches before changing config" {
   cp "$cfg" "$HOME/before"
-  for url in http://portal.example.edu https://name@evil.example https://portal.example.edu/?code=x https://portal.example.edu/#token https://portal.example.edu/%U $'https://a.example/\nExec=bad' 'https://a.example/ --flag'; do
+  for url in https://a.example/magic/abce.efg.xyz https://a.example/PrivateLink83 http://portal.example.edu https://name@evil.example https://portal.example.edu/?code=x https://portal.example.edu/#token https://portal.example.edu/%U $'https://a.example/\nExec=bad' 'https://a.example/ --flag'; do
     run "$OH" portal work "$url"
     [ "$status" -ne 0 ]
   done
@@ -83,6 +85,35 @@ setup() {
   [ ! -f "$XDG_STATE_HOME/omarchohard/manifest" ]
   [ ! -e "$MIMEAPPS" ]
   [ -s "$XDG_DATA_HOME/icons/hicolor/scalable/apps/omarchohard-gmail.svg" ]
+  rm "$APPS/omarchohard-gmail.desktop"
   "$OH" remove gmail
   [ ! -e "$XDG_DATA_HOME/icons/hicolor/scalable/apps/omarchohard-gmail.svg" ]
+}
+
+@test "apps-only update repairs launchers without installing Office or changing defaults" {
+  printf '1\n' >"$HOME/answers"
+  printf 'channel=dev\n' >>"$cfg"
+  OMARCHOHARD_NO_GUM=1 OMARCHOHARD_TTY="$HOME/answers" "$OH" apps pick
+  grep -q '^workspace=.*classroom' "$cfg"
+  echo old >"$XDG_STATE_HOME/omarchohard/workspace-installed"
+  rm "$APPS/omarchohard-classroom.desktop"
+  "$OH" doctor
+  [ -s "$APPS/omarchohard-classroom.desktop" ]
+  [ ! -e "$MIMEAPPS" ]
+  [ ! -e "$APPS/omarchohard-word.desktop" ]
+  grep -Fxq channel=dev "$cfg"
+}
+
+@test "an open window from another profile never intercepts a launch" {
+  export OMARCHOHARD_DRY_RUN=1
+  for profile in default isolated; do
+    printf 'profile=%s\n' "$profile" >>"$cfg"
+    other=Default
+    [[ $profile == isolated ]] || other=Omarchohard
+    stub hyprctl "echo '[{\"class\":\"chrome-classroom.google.com__-$other\",\"address\":\"0xabc\"},{\"class\":\"chrome-word.cloud.microsoft__-$other\",\"address\":\"0xdef\"}]'"
+    run "$OH" launch classroom
+    [[ $output == *'--new-window https://classroom.google.com/'* && $output != *0xabc* ]]
+    run "$OH" launch word
+    [[ $output == *'--app=https://word.cloud.microsoft/'* && $output != *0xdef* ]]
+  done
 }

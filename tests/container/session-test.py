@@ -20,6 +20,7 @@ class Site(BaseHTTPRequestHandler):
         elif self.path == "/authorize":
             self.send_response(302)
             route = "/accepted" if self.headers.get("Cookie") == "fixture=ready" else "/signed-out"
+            self.send_header("Set-Cookie", "fixture=; Max-Age=0; Path=/")
             self.send_header("Location", app + route)
         else:
             self.send_response(200)
@@ -36,9 +37,10 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 # final destination. No institution or real account is involved.
 browser = Path.home() / "fixture-browser"
 browser.write_text(f"""#!/bin/bash
+[[ ${{@: -2:1}} == --new-window ]] || exit 1
 case "${{!#}}" in
 https://school.example.edu/) target="{provider}/signin" ;;
---app=https://classroom.google.com/) target="--app={app}/app" ;;
+https://classroom.google.com/) target="{app}/app" ;;
 *) exit 2 ;;
 esac
 exec chromium "${{@:1:$#-1}}" "$target"
@@ -49,6 +51,8 @@ cli = "/src/bin/omarchohard"
 for profile, command, expected in [
     ("isolated", ["login", "school"], "/ready"),
     ("isolated", ["launch", "classroom"], "/accepted"),
+    ("isolated", ["launch", "classroom"], "/signed-out"),
+    ("isolated", ["login", "school"], "/ready"),
     ("default", ["launch", "classroom"], "/signed-out"),
 ]:
     config.write_text(f"browser={browser}\nprofile={profile}\nportal_school=https://school.example.edu/\n")

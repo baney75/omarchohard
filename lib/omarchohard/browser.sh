@@ -100,7 +100,8 @@ oh_app_window() {
   bin=$(oh_browser_bin) || oh_die "no Chromium-based browser found. Install one: omarchy pkg add chromium"
   if ((focus)); then
     oh_window_class_regex "$url" pattern
-    oh_focus_existing "$pattern" && return 0
+    [[ ${OH_CFG[profile]} == isolated ]] || pattern+=-Default
+    oh_focus_existing "${pattern}$" && return 0
   fi
   args=()
   if [[ ${OH_CFG[profile]} == isolated ]]; then
@@ -132,12 +133,8 @@ oh_launch() {
     declare -F oh_web_find >/dev/null || source "$OH_LIB/workspace.sh"
     oh_web_find "$id" || oh_app_require "$id"
     (($# == 1)) || oh_die "launch an app by name or use open URL separately"
-    if [[ -z $web_url ]]; then
-      oh_web_resolve
-      oh_app_window "$web_url" 0 login
-    else
-      oh_app_window "$web_url" 1
-    fi
+    oh_web_resolve
+    oh_app_window "$web_url" 0 login
     return
   fi
   if [[ -n $url ]]; then

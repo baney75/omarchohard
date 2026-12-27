@@ -43,15 +43,15 @@ oh_open_one() {
   msteams:*) oh_app_window "$(oh_msteams_url "$target")" 0 ;;
   ms-word:* | ms-excel:* | ms-powerpoint:* | onenote:*) oh_open_office_uri "$target" ;;
   https://* | http://*)
-    # Portal desktop entries use the stable-compatible open URL form.
-    local key
-    for key in school work canvas moodle blackboard; do
-      if [[ $target == "${OH_CFG[portal_$key]:-}" ]]; then
-        oh_portal_valid "$target" || oh_die "invalid portal address"
+    # Stable-compatible shortcuts keep the address visible through SSO redirects.
+    local id name url groups
+    while IFS='|' read -r id name url groups; do
+      if [[ $target == "${url:-${OH_CFG[portal_$id]:-}}" ]]; then
+        [[ -n $url ]] || oh_portal_valid "$target" || oh_die "invalid portal address"
         oh_app_window "$target" 0 login
         return
       fi
-    done
+    done <<<"$OH_WEB_APPS"
     oh_app_window "$target" 0
     ;;
   file://*) oh_open_file "$app" "$(oh_file_uri_path "$target")" ;;
