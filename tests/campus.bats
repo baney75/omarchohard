@@ -122,3 +122,74 @@ PYTEST
   test ! -e "$root/.pins.tmp"
   campus pin teams "$first,teams" | jq -e '.message==""'
 }
+
+@test "find and launch an installed app by keyboard in an isolated Wayland session" {
+  for dep in bwrap sway qs wtype gtk-launch; do
+    command -v "$dep" >/dev/null || skip "native launcher test needs $dep"
+  done
+  # Never send input to the caller's desktop. Only the temporary compositor
+  # socket and fixture application database exist inside this namespace.
+  cat >"$HOME/shell.qml" <<'FIXTURE'
+import QtQuick
+import Quickshell
+import Quickshell.Io
+ShellRoot {
+    PanelWindow {
+        Loader {
+            id: plugin
+            source: "file:///src/campus/Campus.qml"
+        }
+        IpcHandler {
+            target: "fixture"
+            function reveal(): void { plugin.item.finder.visible = true }
+            function results(): string { return plugin.item.finder.results.map(r => r.id).join(",") }
+        }
+    }
+}
+FIXTURE
+  cat >"$HOME/check" <<'CHECK'
+set -euo pipefail
+echo "tester:x:$(id -u):$(id -g):Test:/home/test:/bin/bash" >/etc/passwd
+export XDG_RUNTIME_DIR=$(mktemp -d)
+export XDG_DATA_HOME=$HOME/.local/share
+mkdir -p "$XDG_DATA_HOME/applications"
+for id in Lab Secret; do
+  cat >"$XDG_DATA_HOME/applications/edu.$id.desktop" <<ENTRY
+[Desktop Entry]
+Name=Notebook $id
+Type=Application
+Exec=/usr/bin/touch $HOME/$id
+NoDisplay=$(if [[ $id == Secret ]]; then echo true; else echo false; fi)
+ENTRY
+done
+echo 'swaybg_command -' >/tmp/config
+sway -c /tmp/config &
+for _ in {1..80}; do
+  for socket in "$XDG_RUNTIME_DIR"/wayland-*; do [[ ! -S $socket ]] || break 2; done
+  sleep .1
+done
+export WAYLAND_DISPLAY=${socket##*/}
+qs -p "$HOME/shell.qml" &
+call() { qs -p "$HOME/shell.qml" ipc call fixture "$1"; }
+for _ in {1..80}; do
+  if call reveal 2>/dev/null; then break; fi
+  sleep .1
+done
+sleep .5
+wtype -s 400 -d 60 notebook
+[[ $(call results) == edu.Lab ]]
+wtype -s 400 -k Return
+for _ in {1..50}; do
+  [[ ! -f $HOME/Lab ]] || break
+  sleep .1
+done
+test -f "$HOME/Lab"
+test ! -f "$HOME/Secret"
+CHECK
+  timeout 35 bwrap --unshare-all --die-with-parent --clearenv --dev /dev --proc /proc --tmpfs /tmp \
+    --ro-bind /usr /usr --symlink usr/bin bin --symlink usr/lib lib --symlink usr/lib lib64 \
+    --ro-bind /etc/fonts /etc/fonts --ro-bind "$OH_REPO_ROOT" /src --bind "$HOME" /home/test \
+    --setenv HOME /home/test --setenv PATH /usr/bin --setenv USER tester --setenv LANG C.UTF-8 \
+    --setenv WLR_BACKENDS headless --setenv WLR_RENDERER pixman --setenv WLR_LIBINPUT_NO_DEVICES 1 \
+    --setenv QT_QPA_PLATFORM wayland --setenv QT_QUICK_BACKEND software --chdir /home/test bash check
+}
