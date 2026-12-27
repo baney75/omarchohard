@@ -110,11 +110,11 @@ office_src_files() {
 # Launchers detach. Wait for complete lines before checking exact arguments.
 wait_for_calls() {
   local log=$1 count=${2:-1} i
-  for ((i = 0; i < 50; i++)); do
+  for ((i = 0; i <= 50; i++)); do
+    ((i == 0)) || sleep 0.1
     if [[ -s $log ]] && (($(wc -l <"$log") >= count)); then
       return 0
     fi
-    sleep 0.1
   done
   echo "Timed out waiting for $count call(s) in ${log##*/}" >&2
   return 1
