@@ -12,6 +12,9 @@ setup() {
 #!/bin/bash
 set -eu
 if [[ $1 == wineboot.exe ]]; then
+  if [[ -e $HOME/swap ]]; then
+    mv "$HOME/swap" "$HOME/selected"
+  fi
   mkdir -p "$WINEPREFIX/drive_c" "$WINEPREFIX/dosdevices"
   ln -s / "$WINEPREFIX/dosdevices/z:"
 else
@@ -38,7 +41,7 @@ RUNNER
 @test "a missing or ambiguous document aborts the entire batch before Wine starts" {
   mkdir "$HOME/folder"
   touch "$HOME/folder/twin"
-  for path in 'folder\twin' 'a:b' 'NUL.txt' 'com1' 'bad.' 'trail ' $'newline\n'; do
+  for path in 'folder\twin' 'a:b' 'NUL.txt' 'com1' 'COM¹.txt' 'lpt²' 'LPT³.csv' 'bad.' 'trail ' $'newline\n'; do
     touch "$HOME/$path"
     run "$OH" win open Notes "$file" "$HOME/$path"
     [ "$status" -ne 0 ]
@@ -71,4 +74,102 @@ RUNNER
   "$OH" win open Notes "$file"
   [ ! -e "$state/initialized" ]
   [ ! -e "$HOME/args" ]
+}
+
+@test "a swapped document during preparation stops the entire batch" {
+  touch "$HOME/selected"
+  ln -s "$second" "$HOME/swap"
+  run "$OH" win open Notes "$file" "$HOME/selected"
+  [ "$status" -ne 0 ]
+  [ -L "$HOME/selected" ]
+  [ ! -e "$HOME/args" ]
+}
+
+@test "GTK setup reaps workers, checks installer changes and waits for explicit completion" {
+  command -v xvfb-run >/dev/null || skip "requires Xvfb"
+  /usr/bin/python3 -I -c 'import gi; gi.require_version("Adw", "1")' || skip "requires PyGObject and libadwaita"
+  export GDK_BACKEND=x11 GSK_RENDERER=cairo GSETTINGS_BACKEND=memory
+  xvfb-run -a /usr/bin/python3 -I -B - "$OH_REPO_ROOT/share/omarchohard/add-app.py" <<'GTK'
+import os, runpy, sys, time
+from pathlib import Path
+from unittest.mock import patch
+
+gui = runpy.run_path(sys.argv[1], run_name="picker")
+app = gui["Adw"].Application(application_id="com.dbaney.SetupTest", flags=gui["Gio"].ApplicationFlags.NON_UNIQUE)
+app.register(None)
+home = Path.home()
+program, private = home / "Setup.exe", home / "private.exe"
+program.write_bytes(b"old")
+original = Path.open
+def grow(path, *args, **kw):
+    if path == private:
+        with original(program, "ab") as f:
+            f.write(b"unexpected")
+    return original(path, *args, **kw)
+with patch.object(Path, "open", grow):
+    try:
+        gui["snapshot"](program, private, gui["identity"](program.stat()))
+        raise AssertionError("growing installer accepted")
+    except ValueError as exc:
+        assert "grew" in str(exc) and not private.exists()
+
+runner = home / "runner"
+runner.write_text("""#!/bin/sh
+cd "$HOME" || exit 1
+if [ "$2" = prepare ]; then
+  touch started
+  while [ -f pause ]; do sleep .02; done
+  [ ! -f fail ] || exit 1
+elif [ "$2" = setup ]; then
+  touch ran
+  (while [ -f child ]; do sleep .02; done; touch finished) &
+fi
+""")
+runner.chmod(0o700)
+def wait(condition):
+    deadline = time.monotonic() + 6
+    while not condition():
+        assert time.monotonic() < deadline
+        gui["GLib"].MainContext.default().iteration(False)
+        time.sleep(.005)
+for case in ("Close", "Replace", "Retry"):
+    pause = home / "pause"
+    pause.touch()
+    started = home / "started"
+    w = gui["Setup"](app, str(runner))
+    w.present()
+    w.selected(str(program))
+    w.name.set_text(case)
+    w.confirm()
+    wait(started.exists)
+    if case == "Close":
+        w.close()
+    elif case == "Replace":
+        program.unlink()
+        program.write_bytes(b"replacement")
+    else:
+        (home / "fail").touch()
+    pause.unlink()
+    wait(lambda: not w.busy)
+    assert not (home / "ran").exists()
+    started.unlink()
+    if case == "Retry":
+        (home / "fail").unlink()
+        child = home / "child"
+        child.touch()
+        try:
+            w.confirm()
+            wait(lambda: not w.busy)
+            assert (home / "ran").exists() and w.awaiting_finish
+            w.browse()
+            w.selected(str(program))
+            assert w.path is None and not w.group.get_visible()
+        finally:
+            child.unlink()
+        wait((home / "finished").exists)
+        w.confirm()
+        assert w.installed and not w.button.get_sensitive()
+    if case != "Close":
+        w.close()
+GTK
 }

@@ -35,12 +35,29 @@ def verify(info, expected):
 def snapshot(source, dest, expected):
     # Keep the confirmed bytes private while the first run prepares Windows files.
     fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(fd, "rb") as src:
+    src = os.fdopen(fd, "rb", buffering=0)
+    created = False
+    try:
         verify(os.fstat(fd), expected)
         with dest.open("xb") as out:
-            shutil.copyfileobj(src, out, 1024 * 1024)
+            created = True
+            remaining = expected[2]
+            while remaining:
+                chunk = src.read(min(remaining, 1024 * 1024))
+                if not chunk:
+                    raise ValueError("The installer shrank during setup.")
+                out.write(chunk)
+                remaining -= len(chunk)
+            if src.read(1):
+                raise ValueError("The installer grew during setup.")
         verify(os.fstat(fd), expected)
-    verify(source.lstat(), expected)
+        verify(source.lstat(), expected)
+        return src
+    except Exception:
+        src.close()
+        if created:
+            dest.unlink(missing_ok=True)
+        raise
 
 
 def choose(parent, callback, folder=None, patterns=()):
@@ -69,7 +86,7 @@ class Setup(Adw.ApplicationWindow):
         super().__init__(application=app, title="Omarchohard", default_width=450)
         self.cli, self.document_app = cli, document_app
         self.busy = self.closed = self.installed = self.awaiting_finish = False
-        self.path = self.retry = None
+        self.path = self.retry = self.source = None
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.connect("close-request", self.closing)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -122,6 +139,8 @@ class Setup(Adw.ApplicationWindow):
     def closing(self, *_):
         self.closed = True
         self.pool.shutdown(wait=False)
+        if self.source:
+            self.source.close()
         if self.busy:
             self.hide()
         return self.busy
@@ -211,6 +230,12 @@ class Setup(Adw.ApplicationWindow):
         if not self.path:
             return
         if self.document_app:
+            try:
+                verify(self.path.lstat(), self.info)
+            except (OSError, ValueError):
+                self.error("The document changed. Choose it again.")
+                self.button.set_sensitive(False)
+                return
             os.execv(self.cli, [self.cli, "win", "open", self.document_app, str(self.path)])
         self.key = self.name.get_text()
         if not re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", self.key):
@@ -242,10 +267,16 @@ class Setup(Adw.ApplicationWindow):
 
     def launch(self, action):
         try:
+            if self.source:
+                verify(os.fstat(self.source.fileno()), self.info)
             verify(self.path.lstat(), self.info)
         except (OSError, ValueError):
             self.failed("The selected file changed or disappeared.")
             return
+        finally:
+            if self.source and action == "setup":
+                self.source.close()
+                self.source = None
         args = [self.cli, "win", action, self.key]
         if action != "prepare":
             args.append(str(self.copy if action == "setup" else self.path))
@@ -273,11 +304,16 @@ class Setup(Adw.ApplicationWindow):
             self.spinner.stop()
             self.spinner.hide()
             if self.closed:
+                if next_step == "prepare" and not job.exception():
+                    job.result().close()
                 self.destroy()
                 return False
             try:
                 result = job.result()
-                if result and result.returncode:
+                if next_step == "prepare":
+                    self.source = result
+                    self.launch("prepare")
+                elif result.returncode:
                     if next_step in ("setup", "pin"):
                         self.retry = "prepare"
                         self.heading.set_label("Couldn’t prepare this app")

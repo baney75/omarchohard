@@ -128,8 +128,9 @@ oh_win_gui() {
 oh_win_id() { [[ $1 =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$ ]]; }
 
 oh_win_document() {
-  local file=$1 part
+  local file=$1 part stamp
   [[ $file == /* && -f $file && -r $file ]] || oh_die "Choose a readable local document by absolute path."
+  stamp=$(stat -Lc '%d:%i:%z' -- "$file") || oh_die "Cannot identify the selected document."
   oh_require_line "$file" "document"
   IFS= read -r -d '' file < <(realpath -ez -- "$file") || oh_die "Cannot resolve the selected document"
   oh_require_line "$file" "resolved document"
@@ -137,18 +138,19 @@ oh_win_document() {
   local -a parts
   IFS=/ read -ra parts <<<"$file"
   for part in "${parts[@]}"; do
-    [[ $part != *[.\ ] && ! ${part^^} =~ ^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|$) ]] ||
+    [[ $part != *[.\ ] && ! ${part^^} =~ ^(CON|PRN|AUX|NUL|(COM|LPT)([0-9]|¹|²|³))(\.|$) ]] ||
       oh_die "Rename the document to avoid a Windows-reserved name."
   done
   files+=("Z:${file//\//\\}")
   originals+=("$file")
+  stamps+=("$stamp")
 }
 
 oh_windows() {
   local action=${1:-} id=${2:-} target='' LC_ALL=C
   local root=${XDG_DATA_HOME:-$HOME/.local/share}/omarchohard-windows dir entry path
-  local -a files=() originals=()
-  local document
+  local -a files=() originals=() stamps=()
+  local document index mapped
   if [[ $action == add && $# == 1 ]]; then
     oh_win_gui; return
   fi
@@ -246,10 +248,15 @@ oh_windows() {
     fi
   fi
   if [[ $action == prepare ]]; then return 0; fi
-  for document in "${originals[@]}"; do
+  for index in "${!originals[@]}"; do
     if oh_dry; then continue; fi
-    [[ $WINEPREFIX/dosdevices/z: -ef / && $WINEPREFIX/dosdevices/z:$document -ef $document ]] ||
-      oh_die "Check the Z: mapping before opening documents."
+    document=${originals[index]}
+    mapped=$WINEPREFIX/dosdevices/z:$document
+    [[ $WINEPREFIX/dosdevices/z: -ef / ]] || oh_die "Check the Z: mapping before opening documents."
+    for path in "$document" "$mapped"; do
+      [[ -f $path && -r $path && $(stat -Lc '%d:%i:%z' -- "$path") == "${stamps[index]}" ]] ||
+        oh_die "A selected document changed during launch. Choose it again."
+    done
   done
   # Neither wineserver nor the GUI may hold the app's registration lock.
   exec 9>&-
