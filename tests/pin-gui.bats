@@ -41,7 +41,7 @@ RUNNER
 @test "a missing or ambiguous document aborts the entire batch before Wine starts" {
   mkdir "$HOME/folder"
   touch "$HOME/folder/twin"
-  for path in 'folder\twin' 'a:b' 'NUL.txt' 'com1' 'COM¹.txt' 'lpt²' 'LPT³.csv' 'bad.' 'trail ' $'newline\n'; do
+  for path in 'folder\twin' 'a:b' 'NUL.txt' 'com1' 'NUL .txt' 'COM1 .csv' 'COM¹.txt' 'lpt²' 'LPT³.csv' 'bad.' 'trail ' $'newline\n'; do
     touch "$HOME/$path"
     run "$OH" win open Notes "$file" "$HOME/$path"
     [ "$status" -ne 0 ]
@@ -85,6 +85,16 @@ RUNNER
   [ ! -e "$HOME/args" ]
 }
 
+@test "a picker handoff cannot silently change its document" {
+  export OMARCHOHARD_SELECTED_FILE
+  OMARCHOHARD_SELECTED_FILE=$(LC_ALL=C stat -Lc '%d:%i:%s:%.9Z' -- "$file")
+  mv "$second" "$file"
+  run "$OH" win open Notes "$file"
+  [ "$status" -ne 0 ]
+  [ ! -e "$state/initialized" ]
+  [ ! -e "$HOME/args" ]
+}
+
 @test "GTK setup reaps workers, checks installer changes and waits for explicit completion" {
   command -v xvfb-run >/dev/null || skip "requires Xvfb"
   /usr/bin/python3 -I -c 'import gi; gi.require_version("Adw", "1")' || skip "requires PyGObject and libadwaita"
@@ -116,6 +126,7 @@ with patch.object(Path, "open", grow):
 runner = home / "runner"
 runner.write_text("""#!/bin/sh
 cd "$HOME" || exit 1
+printf '%s' "$4" >"$2-arg"
 if [ "$2" = prepare ]; then
   touch started
   while [ -f pause ]; do sleep .02; done
@@ -154,6 +165,7 @@ for case in ("Close", "Replace", "Retry"):
     assert not (home / "ran").exists()
     started.unlink()
     if case == "Retry":
+        assert w.recovery.get_visible() and "win list Retry" in w.recovery.get_child().get_label()
         (home / "fail").unlink()
         child = home / "child"
         child.touch()
@@ -161,6 +173,8 @@ for case in ("Close", "Replace", "Retry"):
             w.confirm()
             wait(lambda: not w.busy)
             assert (home / "ran").exists() and w.awaiting_finish
+            assert (home / "setup-arg").read_text() == str(w.directory / program.name)
+            assert (w.directory / program.name).read_bytes() == program.read_bytes()
             w.browse()
             w.selected(str(program))
             assert w.path is None and not w.group.get_visible()
@@ -169,7 +183,21 @@ for case in ("Close", "Replace", "Retry"):
         wait((home / "finished").exists)
         w.confirm()
         assert w.installed and not w.button.get_sensitive()
+        installed = home / "App.exe"
+        installed.touch()
+        w.selected(str(installed))
+        w.confirm()
+        wait(lambda: not w.busy)
+        assert (home / "pin-arg").read_text() == str(installed)
+        assert w.heading.get_label() == "Ready to open"
     if case != "Close":
         w.close()
+
+doc = gui["Setup"](app, str(runner), "Notes")
+doc.selected(str(installed))
+with patch.object(os, "execve") as launch:
+    doc.confirm()
+    assert launch.call_args.args[2]["OMARCHOHARD_SELECTED_FILE"].startswith(f"{installed.stat().st_dev}:{installed.stat().st_ino}:")
+doc.close()
 GTK
 }

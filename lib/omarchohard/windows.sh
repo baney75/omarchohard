@@ -130,7 +130,9 @@ oh_win_id() { [[ $1 =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$ ]]; }
 oh_win_document() {
   local file=$1 part stamp
   [[ $file == /* && -f $file && -r $file ]] || oh_die "Choose a readable local document by absolute path."
-  stamp=$(stat -Lc '%d:%i:%z' -- "$file") || oh_die "Cannot identify the selected document."
+  stamp=$(LC_ALL=C stat -Lc '%d:%i:%s:%.9Z' -- "$file") || oh_die "Cannot identify the selected document."
+  [[ -z ${OMARCHOHARD_SELECTED_FILE:-} || $stamp == "$OMARCHOHARD_SELECTED_FILE" ]] ||
+    oh_die "The document changed after selection. Choose it again."
   oh_require_line "$file" "document"
   IFS= read -r -d '' file < <(realpath -ez -- "$file") || oh_die "Cannot resolve the selected document"
   oh_require_line "$file" "resolved document"
@@ -138,7 +140,7 @@ oh_win_document() {
   local -a parts
   IFS=/ read -ra parts <<<"$file"
   for part in "${parts[@]}"; do
-    [[ $part != *[.\ ] && ! ${part^^} =~ ^(CON|PRN|AUX|NUL|(COM|LPT)([0-9]|¹|²|³))(\.|$) ]] ||
+    [[ $part != *[.\ ] && ! ${part^^} =~ ^(CON|PRN|AUX|NUL|(COM|LPT)([0-9]|¹|²|³))[[:space:]]*(\.|$) ]] ||
       oh_die "Rename the document to avoid a Windows-reserved name."
   done
   files+=("Z:${file//\//\\}")
@@ -174,6 +176,7 @@ oh_windows() {
   if [[ $action == open ]]; then
     shift 2
     for document in "$@"; do oh_win_document "$document"; done
+    unset OMARCHOHARD_SELECTED_FILE
     set -- run "$id"
     action=run
   fi
@@ -254,7 +257,7 @@ oh_windows() {
     mapped=$WINEPREFIX/dosdevices/z:$document
     [[ $WINEPREFIX/dosdevices/z: -ef / ]] || oh_die "Check the Z: mapping before opening documents."
     for path in "$document" "$mapped"; do
-      [[ -f $path && -r $path && $(stat -Lc '%d:%i:%z' -- "$path") == "${stamps[index]}" ]] ||
+      [[ -f $path && -r $path && $(LC_ALL=C stat -Lc '%d:%i:%s:%.9Z' -- "$path") == "${stamps[index]}" ]] ||
         oh_die "A selected document changed during launch. Choose it again."
     done
   done

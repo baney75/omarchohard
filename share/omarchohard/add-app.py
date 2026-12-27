@@ -204,6 +204,7 @@ class Setup(Adw.ApplicationWindow):
             return
         if self.retry:
             action, self.retry = self.retry, None
+            self.status.get_parent().remove(self.recovery)
             self.heading.set_label("Add a Windows app")
             self.launch(action)
             return
@@ -236,7 +237,11 @@ class Setup(Adw.ApplicationWindow):
                 self.error("The document changed. Choose it again.")
                 self.button.set_sensitive(False)
                 return
-            os.execv(self.cli, [self.cli, "win", "open", self.document_app, str(self.path)])
+            device, inode, size, _, changed = self.info
+            seconds, ns = divmod(changed, 1_000_000_000)
+            stamp = f"{device}:{inode}:{size}:{seconds}.{ns:09d}"
+            os.execve(self.cli, [self.cli, "win", "open", self.document_app, str(self.path)],
+                      dict(os.environ, OMARCHOHARD_SELECTED_FILE=stamp))
         self.key = self.name.get_text()
         if not re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", self.key):
             self.error("Start with a letter or number. Use up to 48 letters, numbers, hyphens or underscores.")
@@ -319,6 +324,7 @@ class Setup(Adw.ApplicationWindow):
                         self.heading.set_label("Couldn’t prepare this app")
                         self.status.set_label("Check that Wine is installed and you have enough disk space. "
                                               "Your settings are saved.")
+                        self.show_recovery()
                         self.button.set_label("Try again")
                         self.button.set_sensitive(True)
                         self.button.show()
@@ -348,7 +354,10 @@ class Setup(Adw.ApplicationWindow):
     def failed(self, reason):
         self.heading.set_label("Couldn’t add this app")
         self.finish(f"{reason}\nYour original files are untouched by the launcher.")
-        details = Gtk.Expander(label="Resume from the terminal", halign=Gtk.Align.CENTER)
+        self.show_recovery()
+
+    def show_recovery(self):
+        self.recovery = details = Gtk.Expander(label="Resume from the terminal", halign=Gtk.Align.CENTER)
         commands = Gtk.Label(label=f"omarchohard win list {self.key}\nomarchohard win pin {self.key} /path/to/app.exe"
                                    f"\nomarchohard win setup {self.key} /path/to/setup.exe",
                              selectable=True, wrap=True, css_classes=["monospace"], margin_top=8)
