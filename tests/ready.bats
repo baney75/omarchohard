@@ -49,11 +49,30 @@ teardown() {
   [[ $output != *private* ]]
 }
 
-@test "a stalled probe times out and does not block research checks" {
-  stub busctl 'sleep 30'
+@test "both probes use only the local login bus even with remote addresses inherited" {
+  export DBUS_SESSION_BUS_ADDRESS="tcp:host=private.example,port=1234"
+  export SYSTEMD_BUS_ADDRESS="unix:path=/tmp/other;$DBUS_SESSION_BUS_ADDRESS"
+  export XDG_RUNTIME_DIR="/tmp/other"
+  stub timeout '
+    [ "$XDG_RUNTIME_DIR" = "/run/user/$(id -u)" ] || exit 1
+    [ "$DBUS_SESSION_BUS_ADDRESS" = "unix:path=$XDG_RUNTIME_DIR/bus" ] || exit 1
+    [ "$SYSTEMD_BUS_ADDRESS" = "$DBUS_SESSION_BUS_ADDRESS" ] || exit 1
+    shift 3
+    exec "$@"'
+  run "$OH" ready meetings
+  [ "$status" -eq 0 ]
+  [[ $output != *private* ]]
+}
+
+@test "both deadlines are bounded independently and research checks still run" {
+  stub timeout '
+    [ "$1 $2 $3" = "-k 1 2" ] || exit 1
+    echo "$4" >>"$HOME/probes"
+    exit 124'
   run "$OH" ready all
   [ "$status" -eq 1 ]
-  [[ $output == *"Unknown:"* && $output == *"Found: Zotero"* ]]
+  [ "$(cat "$HOME/probes")" = $'systemctl\nbusctl' ]
+  [[ $output == *"inactive"* && $output == *"Unknown:"* && $output == *"Found: Zotero"* ]]
 }
 
 @test "inactive PipeWire and missing Wayland give targeted help" {
@@ -68,14 +87,23 @@ teardown() {
 }
 
 @test "missing citation launchers do not trigger desktop probes" {
-  stub busctl 'touch "$HOME/invoked"'
   mkdir "$HOME/minimal"
+  for name in timeout systemctl busctl; do
+    stub "$name" ': >"$HOME/invoked"; exit 1'
+    ln -s "$STUBS/$name" "$HOME/minimal/$name"
+  done
   for name in bash readlink dirname; do
     ln -s "$(command -v "$name")" "$HOME/minimal/$name"
   done
-  PATH=$HOME/minimal run "$OH" ready research
-  [ "$status" -eq 1 ]
-  [[ $output == *"lowriter"* && $output == *"Java missing"* ]]
+  for missing in zotero lowriter java; do
+    mkdir "$HOME/$missing"
+    for tool in zotero lowriter java; do
+      if [[ $tool != "$missing" ]]; then ln -s "$STUBS/$tool" "$HOME/$missing/$tool"; fi
+    done
+    PATH=$HOME/minimal:$HOME/$missing run "$OH" ready research
+    [ "$status" -eq 1 ]
+    [[ $output == *"Check:"* ]]
+  done
 }
 
 @test "invalid arguments show usage only" {

@@ -2,6 +2,10 @@
 # Report prerequisites only. Keep device names, bus errors and paths private.
 oh_ready_meetings() {
   local result=0 reply mask
+  # Neither probe may follow an inherited remote or multi-address session bus.
+  local -x XDG_RUNTIME_DIR="/run/user/$UID"
+  local -x DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+  local -x SYSTEMD_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
   if [[ -z ${WAYLAND_DISPLAY:-} ]]; then
     echo "Unknown: run this in a Wayland terminal on your Omarchy desktop."
     return 1
@@ -41,7 +45,7 @@ oh_ready_meetings() {
 
 oh_ready_research() {
   local result=0
-  if type -P zotero >/dev/null || [[ -x /opt/zotero/zotero ]]; then
+  if type -P zotero >/dev/null || [[ -f /opt/zotero/zotero && -x /opt/zotero/zotero ]]; then
     echo "Found: Zotero desktop."
   else
     echo "Check: Zotero desktop not found on PATH or in /opt/zotero. The web library alone cannot insert citations in Writer."
