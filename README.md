@@ -29,6 +29,57 @@ setup. Its first question is which Office you want:
 Setup recommends native Office, then desktop Office, only when your machine
 can run it, and says why when it cannot. Teams is a web app either way.
 
+## School and office apps (Nightly)
+
+Use the opt-in Nightly for these commands. Stable 0.3.0 stays the default.
+The existing dev channel continues to follow main.
+To try just the school and office launchers without setting Office file handlers,
+start with the command below. Existing Nightly users can run `omarchohard update`.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/baney75/omarchohard/main/install.sh | bash -s -- --channel nightly --no-setup
+omarchohard apps pick
+```
+
+Run `omarchohard apps` to see the catalog and bundle membership. Add individual
+apps or a bundle. Adding a bundle keeps your current launchers. Removing a
+bundle removes its listed apps, including ones shared with another bundle.
+
+```sh
+omarchohard add student       # Classroom, Scholar, Zotero, Overleaf and more
+omarchohard add office        # Slack, Meet, Zoom, Notion, Trello and more
+omarchohard add google        # Google Workspace, including Forms and Keep
+omarchohard add github canva
+omarchohard remove zoom
+omarchohard login google
+omarchohard launch drive
+omarchohard new doc           # also sheet or slides
+```
+
+For school or company SSO, use your organization's official HTTPS home page.
+Replace the examples below. Use the site root, or one of `/login`, `/sso`,
+`/my`, `/dashboard` and `/home`. Never paste a temporary link.
+Other portal names are `work`, `moodle` and `blackboard`.
+
+```sh
+omarchohard portal school https://portal.example.edu/
+omarchohard portal canvas https://campus.instructure.com/
+omarchohard login school
+omarchohard launch canvas
+```
+
+Sign in and complete MFA in a normal browser window where you can check the
+address. You can also use `omarchohard login slack` or another app ID. Apps
+reuse the selected browser profile, including an isolated profile if configured.
+Your organization decides which services share a session and when you must
+sign in again. A Microsoft account hint only goes to Microsoft. Omarchohard
+stores portal URLs locally and leaves sign-in cookies to the browser.
+
+Run `omarchohard apps repair` to rebuild shortcuts. Switching back with
+`omarchohard channel stable` keeps the web links and your settings. Manage
+the extra apps on Nightly. Stable opens these links in the original app
+window mode. Use your regular browser to check the address when signing in.
+
 ## How desktop Office works
 
 Desktop Office runs in a Windows virtual machine you never see.
@@ -64,7 +115,7 @@ Recorded in a clean Arch container under Hyprland: the one-line install,
 `omarchohard doctor`, then four web apps opening as their own windows.
 
 - Each app is a Chromium `--app` window in your default Chromium-family
-  browser profile, so one sign-in covers every app. They need a network
+  browser profile, so Microsoft apps can share a sign-in. They need a network
   connection and a Microsoft account (personal, school or work). Features
   only desktop Office has (VBA macros, COM and VSTO add-ins, advanced mail
   merge) are not there; Office Add-ins from the store do work (see
@@ -318,10 +369,9 @@ app, and one in Office for every desktop app.
   other Microsoft apps in Windows reuse the sign-in too. Untick "Allow my
   organization to manage my device" first unless you want your school or
   employer to manage the VM; the sign-in works either way.
-- **The web apps** sign in through your default browser. Every app uses single
-  sign-on (SSO) in your default browser profile. Sign in
-  once with `omarchohard login` (or in any app window) and every app is signed
-  in. School and work accounts go through their own sign-in page.
+- **Web apps** reuse the selected browser profile. Run `omarchohard login`
+  to sign in to Microsoft. Google, other services and your organization's
+  portal can require separate sign-ins and MFA.
 - `omarchohard login --email you@school.edu` fills in the address for you.
 - `--isolated` keeps Microsoft 365 in its own profile, apart from your
   everyday browsing; you sign in once more there.

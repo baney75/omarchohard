@@ -4,6 +4,7 @@
 OH_MANIFEST=$OH_STATE_DIR/manifest
 # The version whose launchers and file types install last set.
 OH_INSTALL_STAMP=$OH_STATE_DIR/installed
+OH_WEB_STAMP=$OH_STATE_DIR/workspace-installed
 
 # A stable path for Exec= lines: the PATH entry when it points at this copy,
 # so an update that swaps the release directory keeps launchers working.
@@ -215,6 +216,10 @@ oh_apps_change() {
   local verb=$1 id cur new=''
   shift
   (($#)) || oh_die "usage: omarchohard $verb APP...   (apps: $(oh_app_ids | grep -vx m365 | tr '\n' ' '))"
+  if ! oh_app_exists "${1,,}"; then
+    oh_web_change "$verb" "${@,,}"
+    return
+  fi
   cur=$(oh_enabled_apps | tr '\n' ' ')
   for id in "$@"; do
     id=${id,,}
@@ -342,6 +347,7 @@ oh_install() {
   done
   # mail=0 after an install with mail: give mailto back.
   [[ $mail == 0 ]] && oh_mime_release_types "$(oh_app_desktop_id outlook)" x-scheme-handler/mailto
+  [[ -z ${OH_CFG[workspace]:-} ]] || oh_web_sync "$bin"
   oh_setup_entry_write "$bin"
   oh_nautilus_scripts_write "$bin"
   # The desktop tier's "Open in Windows", kept pointing at this copy.
@@ -351,6 +357,7 @@ oh_install() {
   ((prewarm)) && oh_prewarm on
   oh_say ""
   oh_say "Installed. Next:"
+  oh_say "  omarchohard apps pick        add Google, classroom and office tools"
   oh_say "  omarchohard login            sign in once with your school or work account"
   oh_say "  omarchohard onedrive setup   put your OneDrive on disk so files open from Files"
   oh_say "  omarchohard doctor           check everything"
@@ -362,7 +369,12 @@ oh_install() {
 # when omarchohard was never installed for this user. Its own process, so
 # a failed step stops it before the stamp is written.
 oh_install_refresh() {
-  [[ -f $OH_APPS_DIR/omarchohard-setup.desktop ]] || return 0
+  if [[ ! -f $OH_APPS_DIR/omarchohard-setup.desktop ]]; then
+    if [[ -r $OH_WEB_STAMP && $(<"$OH_WEB_STAMP") != "$OH_VERSION" ]]; then
+      "$OH_SELF" apps repair >/dev/null 2>&1 || oh_warn "run: omarchohard apps repair"
+    fi
+    return 0
+  fi
   [[ -r $OH_INSTALL_STAMP && $(<"$OH_INSTALL_STAMP") == "$OH_VERSION" ]] && return 0
   OH_NEW_TYPES_ONLY=1 "$OH_SELF" install >/dev/null 2>&1 || oh_warn "re-applying launchers after the update failed; run: OH_NEW_TYPES_ONLY=1 omarchohard install"
 }
@@ -398,7 +410,7 @@ oh_uninstall() {
     rm -f "$OH_MANIFEST"
     [[ -z $kept ]] || printf '%s\n' "$kept" >"$OH_MANIFEST"
   fi
-  rm -f "$OH_APPS_DIR"/omarchohard-*.desktop "$OH_ICON_DIR"/scalable/apps/omarchohard-*.svg "$OH_INSTALL_STAMP"
+  rm -f "$OH_APPS_DIR"/omarchohard-*.desktop "$OH_ICON_DIR"/scalable/apps/omarchohard-*.svg "$OH_INSTALL_STAMP" "$OH_WEB_STAMP"
   systemctl --user daemon-reload >/dev/null 2>&1 || true
   oh_mime_restore
   oh_refresh_desktop_db

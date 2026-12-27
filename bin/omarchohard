@@ -12,10 +12,13 @@ OH_SHARE=$OH_ROOT/share/omarchohard
 # arguments still go through the full router, as do non-web preferences.
 # shellcheck source=/dev/null
 source "$OH_LIB/common.sh"
-modules=(apps browser integrate open onedrive release doctor desktop native setup agent share)
+modules=(apps browser workspace integrate open onedrive release doctor desktop native setup agent share)
 case ${1:-} in
 version | --version | -V | help | --help | -h) modules=() ;;
-launch) modules=(apps browser integrate) ;;
+launch)
+  modules=(apps browser integrate)
+  (($# < 3)) || modules+=(open workspace)
+  ;;
 open)
   oh_config_load
   if [[ $# == 3 && $2 == --app && ${OH_CFG[open_with]} == web ]]; then
@@ -30,7 +33,7 @@ done
 
 usage() {
   cat <<EOF
-omarchohard $(oh_version) - Microsoft 365 on Omarchy
+omarchohard $(oh_version) - School, work and Microsoft 365 on Omarchy
 
 Usage: omarchohard <command> [options]
 
@@ -46,7 +49,12 @@ Everyday
   install [--isolated] [--no-mail] [--prewarm] [--apps word,excel,teams|all]
                          Add Word, Excel, PowerPoint, Outlook, OneNote, Teams
                          and OneDrive to the launcher and set file handlers
-  login [--email ADDR]   Open the Microsoft sign-in page once (SSO)
+  apps [pick|repair]     Browse school and office apps or choose launchers
+  add student|office|google  Add a bundle, or name apps such as gmail slack zoom
+  portal NAME HTTPS_URL  Connect school, work, canvas, moodle or blackboard
+  login [--email ADDR]   Open Microsoft sign-in in your selected browser profile
+  login google|APP       Sign in to Google, a portal or an app in that profile
+  new doc|sheet|slides   Create a Google document, spreadsheet or presentation
   launch APP [URL]       Open or focus an app (word, excel, powerpoint,
                          outlook, onenote, teams, onedrive, m365)
   open FILE|URL          Open a document in the right app
@@ -107,6 +115,9 @@ main() {
   open | launch | doctor | login | share) oh_install_refresh ;;
   esac
   case $cmd in
+  apps) oh_apps_menu "$@" ;;
+  portal) oh_portal "$@" ;;
+  new) oh_new "$@" ;;
   setup) oh_setup "$@" ;;
   probe) oh_probe "$@" ;;
   optimize) oh_optimize "$@" ;;
