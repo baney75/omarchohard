@@ -105,8 +105,11 @@ oh_update() (
   dest=$OH_RELEASES_DIR/$latest
   stage=$(mktemp -d "$OH_RELEASES_DIR/.update.XXXXXX.partial")
   tar -xzf "$tmp/omarchohard.tar.gz" -C "$stage" --strip-components=1
-  [[ -x $stage/bin/omarchohard ]] || oh_die "release archive is missing bin/omarchohard"
-  [[ -f $stage/share/omarchohard/VERSION && $(<"$stage/share/omarchohard/VERSION") == "$latest" ]] ||
+  [[ ! -L $stage/bin && ! -L $stage/bin/omarchohard &&
+    -f $stage/bin/omarchohard && -x $stage/bin/omarchohard ]] ||
+    oh_die "release archive is missing bin/omarchohard"
+  [[ ! -L $stage/share && ! -L $stage/share/omarchohard && ! -L $stage/share/omarchohard/VERSION &&
+    -f $stage/share/omarchohard/VERSION && $(<"$stage/share/omarchohard/VERSION") == "$latest" ]] ||
     oh_die "release changed during download; run omarchohard update again"
   if [[ -d $dest ]]; then
     mv -T --exchange "$stage" "$dest" || oh_die "could not replace $dest atomically"

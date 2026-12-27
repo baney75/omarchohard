@@ -92,11 +92,21 @@ oh_mime_defaults() {
 oh_mime_claim() {
   local desktop=omarchohard-$1.desktop mime previous
   local -a pending=()
+  local journal=$OH_STATE_DIR/claim-$1.pending
+  local -A retry=()
+  if [[ -f $journal ]]; then
+    while IFS=$'\t' read -r mime previous; do
+      [[ -z $mime ]] || retry[$mime]=$previous
+    done <"$journal"
+  fi
   shift
   for mime in "$@"; do
     [[ -n $mime ]] || continue
     if [[ -v saved[$mime] ]]; then
-      [[ -z ${OH_NEW_TYPES_ONLY:-} ]] || continue
+      if [[ -n ${OH_NEW_TYPES_ONLY:-} ]]; then
+        # Retry only an unfinished claim whose previous choice is intact.
+        [[ -v retry[$mime] && ${defaults[$mime]:-} == "${retry[$mime]}" ]] || continue
+      fi
       [[ ${defaults[$mime]:-} != "$desktop" ]] || continue
     else
       previous=${defaults[$mime]:-}
@@ -106,7 +116,17 @@ oh_mime_claim() {
     fi
     pending+=("$mime")
   done
-  ((${#pending[@]} == 0)) || xdg-mime default "$desktop" "${pending[@]}"
+  if ((${#pending[@]})); then
+    # A single xdg call can partially succeed. On failure keep the original
+    # values for retry, separate from the permanent uninstall backup.
+    if ! xdg-mime default "$desktop" "${pending[@]}"; then
+      for mime in "${pending[@]}"; do
+        printf '%s\t%s\n' "$mime" "${defaults[$mime]:-}"
+      done >"$journal"
+      oh_die "could not register $desktop; retry with omarchohard install"
+    fi
+  fi
+  [[ ! -f $journal ]] || rm -f -- "$journal"
 }
 
 oh_mimeapps_file() { printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"; }

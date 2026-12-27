@@ -218,8 +218,13 @@ installed() { "$HOME/.local/bin/omarchohard" "$@"; }
   [[ $output == *"release changed"* ]]
   [ "$(installed version)" = "omarchohard $NIGHTLY" ]
   grep -qx channel=nightly "$conf"
-  cp "$RB/download/nightly/omarchohard.version" "$nightly/"
+  SOURCE_DATE_EPOCH=1735689600 "$OH_REPO_ROOT/scripts/build-release.sh" nightly "$nightly"
+  dummy_app viewer
+  xdg-mime default viewer.desktop application/msword
   installed update
+  [ "$(installed version)" = "omarchohard $(cat "$nightly/omarchohard.version")" ]
+  [ "$(mime_default application/msword)" = viewer.desktop ]
+  xdg-mime default omarchohard-word.desktop application/msword
   installed channel stable
   [ "$(installed version)" = "omarchohard $STABLE" ]
   grep -qx channel=stable "$conf"
@@ -229,4 +234,29 @@ installed() { "$HOME/.local/bin/omarchohard" "$@"; }
   [ -f "$APPS/omarchohard-teams.desktop" ]
   [ ! -f "$APPS/omarchohard-excel.desktop" ]
   installed doctor
+}
+
+@test "an executable directory or symlink cannot replace a working release" {
+  bash "$OH_REPO_ROOT/install.sh" --no-setup
+  cp -R "$RB" "$BATS_TEST_TMPDIR/invalid"
+  export OMARCHOHARD_RELEASE_BASE=file://$BATS_TEST_TMPDIR/invalid
+  local dir v tree=$BATS_TEST_TMPDIR/tree
+  for dir in "$BATS_TEST_TMPDIR/invalid"/{latest/download,download/nightly}; do
+    v=$(cat "$dir/omarchohard.version")
+    mkdir -p "$tree/$v/share/omarchohard" "$tree/$v/bin"
+    cp "$dir/omarchohard.version" "$tree/$v/share/omarchohard/VERSION"
+    if [[ $v == "$STABLE" ]]; then
+      mkdir "$tree/$v/bin/omarchohard"
+    else
+      ln -s /bin/true "$tree/$v/bin/omarchohard"
+    fi
+    tar czf "$dir/omarchohard.tar.gz" -C "$tree" "$v"
+    (cd "$dir" && sha256sum omarchohard.tar.gz >omarchohard.tar.gz.sha256)
+  done
+  run bash "$OH_REPO_ROOT/install.sh" --no-setup
+  [ "$status" = 1 ]
+  run installed channel nightly
+  [ "$status" = 1 ]
+  [ "$(installed version)" = "omarchohard $STABLE" ]
+  grep -qx channel=stable "$XDG_CONFIG_HOME/omarchohard/config"
 }

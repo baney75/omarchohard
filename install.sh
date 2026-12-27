@@ -169,8 +169,11 @@ main() {
   mkdir -p "$releases"
   stage=$(mktemp -d "$releases/.install.XXXXXX.partial")
   tar -xzf "$tmp/omarchohard.tar.gz" -C "$stage" --strip-components=1
-  [[ -x $stage/bin/omarchohard ]] || die "release archive is missing bin/omarchohard"
-  [[ -f $stage/share/omarchohard/VERSION && $(<"$stage/share/omarchohard/VERSION") == "$version" ]] ||
+  [[ ! -L $stage/bin && ! -L $stage/bin/omarchohard &&
+    -f $stage/bin/omarchohard && -x $stage/bin/omarchohard ]] ||
+    die "release archive is missing bin/omarchohard"
+  [[ ! -L $stage/share && ! -L $stage/share/omarchohard && ! -L $stage/share/omarchohard/VERSION &&
+    -f $stage/share/omarchohard/VERSION && $(<"$stage/share/omarchohard/VERSION") == "$version" ]] ||
     die "release changed during download; run the installer again"
   # A reinstall must never leave current pointing at a missing directory.
   if [[ -d $dest ]]; then

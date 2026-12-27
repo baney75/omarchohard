@@ -383,7 +383,8 @@ case " $* " in *" is-active "*) exit 3 ;; esac'
   [ "$(grep -c '^default ' "$HOME/mime.calls")" = 6 ]
   run "$OH" doctor
   [ "$status" = 0 ]
-  run ! grep -q '^query default' "$HOME/mime.calls"
+  run grep -q '^query default' "$HOME/mime.calls"
+  [ "$status" = 1 ]
 }
 
 @test "doctor asks the desktop resolver about higher priority choices" {
@@ -393,4 +394,32 @@ case " $* " in *" is-active "*) exit 3 ;; esac'
   XDG_CURRENT_DESKTOP=Hyprland run "$OH" doctor
   [ "$status" -eq 1 ]
   [[ $output == *viewer.desktop* ]]
+}
+
+@test "refresh retries a partial batch without taking a changed default" {
+  oh_install_quiet
+  local state=$XDG_STATE_HOME/omarchohard
+  local docx=application/vnd.openxmlformats-officedocument.wordprocessingml.document
+  dummy_app viewer
+  dummy_app later
+  xdg-mime default viewer.desktop "$docx" application/msword application/msword-template
+  awk -F '\t' -v d="$docx" '$1 != d && $1 !~ /^application\/msword/' "$state/mime-backup.tsv" >"$state/new"
+  mv "$state/new" "$state/mime-backup.tsv"
+  echo old >"$state/installed"
+  export REAL_PARTIAL_MIME
+  REAL_PARTIAL_MIME=$(command -v xdg-mime)
+  # shellcheck disable=SC2016
+  stub xdg-mime '"$REAL_PARTIAL_MIME" "$1" "$2" "$3"; exit 1'
+  run "$OH" launch word
+  [ "$(cat "$state/installed")" = old ]
+  rm "$STUBS/xdg-mime"
+  [ "$(mime_default "$docx")" = omarchohard-word.desktop ]
+  xdg-mime default later.desktop application/msword
+  run "$OH" launch word
+  [ "$(mime_default application/msword)" = later.desktop ]
+  [ "$(mime_default application/msword-template)" = omarchohard-word.desktop ]
+  [ "$(cat "$state/installed")" != old ]
+  "$OH" uninstall
+  [ "$(mime_default "$docx")" = viewer.desktop ]
+  [ "$(mime_default application/msword)" = later.desktop ]
 }
