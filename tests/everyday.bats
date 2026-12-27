@@ -52,7 +52,7 @@ URLS
   for id in "${ids[@]}"; do
     desktop-file-validate "$APPS/omarchohard-$id.desktop"
     icon=$XDG_DATA_HOME/icons/hicolor/scalable/apps/omarchohard-$id.svg
-    grep -q '<path d="M[0-9]' "$icon"
+    grep -Eq '<path d="M[0-9][^"]+" fill="none" stroke="white"' "$icon"
   done
   rm "$file"
   "$OH" apps repair
@@ -94,7 +94,7 @@ URLS
   [ ! -e "$HOME/gtk" ]
   unset OMARCHOHARD_DRY_RUN
   # shellcheck disable=SC2016 # Pass literal command syntax to the validator.
-  for bad in '' ../local /tmp/file.desktop 'x;touch BAD' '$(id)' '-h' 'https://example.org' 'double.desktop.desktop' '..' 'app arg' $'x\nExec=env'; do
+  for bad in '' ../local /tmp/file.desktop 'x;touch BAD' '$(id)' '-h' 'https://example.org' '..' 'app arg' $'x\nExec=env'; do
     run "$OH" launch --installed "$bad"
     [ "$status" -ne 0 ]
   done
@@ -102,6 +102,8 @@ URLS
   [ "$status" -ne 0 ] && [ ! -e "$HOME/gtk" ]
   run "$OH" launch --installed Missing
   [ "$status" -ne 0 ] && [[ $output == *"Could not open"* ]]
+  "$OH" launch --installed org.example.desktop.desktop
+  [ "$(cat "$HOME/gtk")" = $'--\norg.example.desktop.desktop' ]
   "$OH" launch --installed org.example.Lab.desktop
   [ "$(cat "$HOME/gtk")" = $'--\norg.example.Lab.desktop' ]
   cmp "$HOME/before" "$cfg"

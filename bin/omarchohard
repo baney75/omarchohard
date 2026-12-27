@@ -21,7 +21,7 @@ launch)
   if [[ ${2:-} == --installed ]]; then
     id=${3:-}
     id=${id%.desktop}
-    if [[ $# != 3 || ! $id =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.+-]*$ || $id == *.desktop || $id == *. || $id == *..* ]]; then
+    if [[ $# != 3 || ! $id =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.+-]*$ || $id == *. || $id == *..* ]]; then
       oh_die "usage: omarchohard launch --installed DESKTOP_ID"
     fi
     oh_have gtk-launch || oh_die "gtk-launch is missing. Install gtk3 or use your system launcher."
