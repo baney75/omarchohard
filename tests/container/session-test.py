@@ -54,6 +54,7 @@ for profile, command, expected in [
     ("isolated", ["launch", "classroom"], "/signed-out"),
     ("isolated", ["login", "school"], "/ready"),
     ("default", ["launch", "classroom"], "/signed-out"),
+    ("isolated", ["open", "https://classroom.google.com/"], "/accepted"),
 ]:
     config.write_text(f"browser={browser}\nprofile={profile}\nportal_school=https://school.example.edu/\n")
     subprocess.run([cli, *command], check=True)

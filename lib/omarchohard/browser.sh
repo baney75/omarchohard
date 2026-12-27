@@ -123,6 +123,25 @@ oh_app_window() {
   oh_spawn "$bin" "${args[@]}"
 }
 
+# Explicit links can redirect to sign-in, even under a Microsoft launcher.
+# Reserve app mode for ordinary Office URLs. A saved portal always wins.
+oh_browser_link() {
+  local url=$1 key
+  [[ $url == https://* || $url == http://* ]] || oh_die "expected a web address"
+  for key in school work canvas moodle blackboard; do
+    if [[ $url == "${OH_CFG[portal_$key]:-}" ]]; then
+      oh_portal_valid "$url" || oh_die "invalid portal address"
+      oh_app_window "$url" 0 login
+      return
+    fi
+  done
+  if oh_office_url_allowed "$url"; then
+    oh_app_window "$url" 0
+  else
+    oh_app_window "$url" 0 login
+  fi
+}
+
 oh_launch() {
   oh_config_load
   local id=${1:-} url=${2:-}
@@ -138,7 +157,7 @@ oh_launch() {
     return
   fi
   if [[ -n $url ]]; then
-    oh_app_window "$url" 0
+    oh_browser_link "$url"
   else
     oh_app_window "$(oh_app_url "$id")" 1
   fi

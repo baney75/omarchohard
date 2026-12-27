@@ -106,7 +106,7 @@ oh_doctor() {
   esac
 
   # Apps, launchers, icons, handlers.
-  if [[ -f $OH_INSTALL_STAMP || -f $OH_APPS_DIR/omarchohard-setup.desktop || -z ${OH_CFG[workspace]:-} ]]; then
+  if [[ -f $OH_INSTALL_STAMP || -f $OH_APPS_DIR/omarchohard-setup.desktop || ! -v OH_CFG[workspace] ]]; then
     for id in $(oh_enabled_apps); do
       oh_doctor_app "$id"
     done

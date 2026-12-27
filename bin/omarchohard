@@ -15,7 +15,10 @@ source "$OH_LIB/common.sh"
 modules=(apps browser workspace integrate open onedrive release doctor desktop native setup agent share)
 case ${1:-} in
 version | --version | -V | help | --help | -h) modules=() ;;
-launch) modules=(apps browser integrate) ;;
+launch)
+  modules=(apps browser integrate)
+  (($# < 3)) || modules+=(open workspace)
+  ;;
 open)
   oh_config_load
   if [[ $# == 3 && $2 == --app && ${OH_CFG[open_with]} == web ]]; then

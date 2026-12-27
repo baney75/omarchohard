@@ -86,7 +86,7 @@ oh_web_icon() {
   github) color=374151 glyph='M23 21L12 32 23 43 M41 21L52 32 41 43 M36 16L28 48' ;;
   school) color=174644 glyph='M12 26L32 14 52 26Z M19 33V43 M32 33V43 M45 33V43 M13 50H51' ;;
   work) color=174644 glyph='M13 23H51V47H13Z M24 22V15H40V22 M13 33H51 M30 34V37H34V34' ;;
-  canvas) color=943946 glyph='M32 14V22 M32 42V50 M14 32H22 M42 32H50 M19 19L24 24 M40 40L45 45 M19 45L24 40 M40 24L45 19' ;;
+  canvas) color=943946 glyph='M23 18H16V51H48V18H41 M25 13H39V22H25Z M23 35L29 41 41 29' ;;
   moodle) color=8c4215 glyph='M12 18Q22 15 32 22Q42 15 52 18V46Q42 43 32 50Q22 43 12 46Z M32 22V50' ;;
   blackboard) color=374151 glyph='M13 16H51V43H13Z M20 43L17 51 M44 43L47 51 M20 26H36 M20 34H30' ;;
   esac
@@ -145,7 +145,7 @@ oh_web_change() {
     [[ $key =~ ^[a-z]+$ ]] || oh_die "use a single app or bundle name per argument"
     match=''
     while IFS='|' read -r web_id web_name web_url web_groups; do
-      [[ $key == "$web_id" || " $web_groups " == *" $key "** ]] || continue
+      [[ $key == "$web_id" || " $web_groups " == *" $key "* ]] || continue
       ids+=$web_id,
       match=1
     done <<<"$OH_WEB_APPS"
@@ -160,7 +160,7 @@ oh_web_change() {
     oh_web_resolve
     out+=${out:+,}$web_id
   done <<<"$OH_WEB_APPS"
-  oh_config_set workspace "$out"
+  [[ $action == repair ]] || oh_config_set workspace "$out"
   oh_web_sync "$(oh_bin_path)"
   oh_refresh_desktop_db
   oh_ok "School and work apps: ${out:-none}"

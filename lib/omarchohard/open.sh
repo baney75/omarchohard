@@ -42,18 +42,7 @@ oh_open_one() {
   mailto:*) oh_native_mailto "$target" || oh_app_window "$(oh_mailto_url "$target")" 0 ;;
   msteams:*) oh_app_window "$(oh_msteams_url "$target")" 0 ;;
   ms-word:* | ms-excel:* | ms-powerpoint:* | onenote:*) oh_open_office_uri "$target" ;;
-  https://* | http://*)
-    # Stable-compatible shortcuts keep the address visible through SSO redirects.
-    local id name url groups
-    while IFS='|' read -r id name url groups; do
-      if [[ $target == "${url:-${OH_CFG[portal_$id]:-}}" ]]; then
-        [[ -n $url ]] || oh_portal_valid "$target" || oh_die "invalid portal address"
-        oh_app_window "$target" 0 login
-        return
-      fi
-    done <<<"$OH_WEB_APPS"
-    oh_app_window "$target" 0
-    ;;
+  https://* | http://*) oh_browser_link "$target" ;;
   file://*) oh_open_file "$app" "$(oh_file_uri_path "$target")" ;;
   *) oh_open_file "$app" "$target" ;;
   esac

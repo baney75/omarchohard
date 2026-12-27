@@ -88,6 +88,7 @@ setup() {
   rm "$APPS/omarchohard-gmail.desktop"
   "$OH" remove gmail
   [ ! -e "$XDG_DATA_HOME/icons/hicolor/scalable/apps/omarchohard-gmail.svg" ]
+  "$OH" doctor
 }
 
 @test "apps-only update repairs launchers without installing Office or changing defaults" {
@@ -116,4 +117,17 @@ setup() {
     run "$OH" launch word
     [[ $output == *'--app=https://word.cloud.microsoft/'* && $output != *0xdef* ]]
   done
+}
+
+@test "direct links and Office overrides keep the address visible for sign-in and creation" {
+  "$OH" portal work https://company.microsoft.com/login
+  export OMARCHOHARD_DRY_RUN=1
+  for url in https://accounts.google.com/ https://docs.new/ https://slides.new/ https://sheets.new/ https://classroom.google.com/ https://company.microsoft.com/login; do
+    run "$OH" open "$url"
+    [[ $status == 0 && $output == *"--new-window $url"* && $output != *--app=* ]]
+    run "$OH" launch word "$url"
+    [[ $status == 0 && $output == *"--new-window $url"* && $output != *--app=* ]]
+  done
+  run "$OH" launch word https://word.cloud.microsoft/
+  [[ $output == *--app=https://word.cloud.microsoft/* ]]
 }
