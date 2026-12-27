@@ -14,6 +14,10 @@ oh_open() {
   local app=''
   if [[ ${1:-} == --app ]]; then
     app=${2:?--app needs an app id}
+    if [[ $# == 2 ]] && { [[ ${OH_CFG[open_with]} == web ]] || ! oh_app_exists "$app"; }; then
+      oh_launch "$app"
+      return
+    fi
     oh_app_require "$app"
     shift 2
   fi
@@ -38,7 +42,18 @@ oh_open_one() {
   mailto:*) oh_native_mailto "$target" || oh_app_window "$(oh_mailto_url "$target")" 0 ;;
   msteams:*) oh_app_window "$(oh_msteams_url "$target")" 0 ;;
   ms-word:* | ms-excel:* | ms-powerpoint:* | onenote:*) oh_open_office_uri "$target" ;;
-  https://* | http://*) oh_app_window "$target" 0 ;;
+  https://* | http://*)
+    # Portal desktop entries use the stable-compatible open URL form.
+    local key
+    for key in school work canvas moodle blackboard; do
+      if [[ $target == "${OH_CFG[portal_$key]:-}" ]]; then
+        oh_portal_valid "$target" || oh_die "invalid portal address"
+        oh_app_window "$target" 0 login
+        return
+      fi
+    done
+    oh_app_window "$target" 0
+    ;;
   file://*) oh_open_file "$app" "$(oh_file_uri_path "$target")" ;;
   *) oh_open_file "$app" "$target" ;;
   esac

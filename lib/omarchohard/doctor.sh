@@ -106,10 +106,13 @@ oh_doctor() {
   esac
 
   # Apps, launchers, icons, handlers.
-  for id in $(oh_enabled_apps); do
-    oh_doctor_app "$id"
-  done
+  if [[ -f $OH_INSTALL_STAMP || -f $OH_APPS_DIR/omarchohard-setup.desktop || -z ${OH_CFG[workspace]:-} ]]; then
+    for id in $(oh_enabled_apps); do
+      oh_doctor_app "$id"
+    done
+  fi
 
+  oh_web_doctor
   # OneDrive (optional until set up, required once set up).
   if [[ -z $(oh_config_get onedrive_client) ]]; then
     oh_doc warn "OneDrive" "not set up; local files cannot open in place (omarchohard onedrive setup)"

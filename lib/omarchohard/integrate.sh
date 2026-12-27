@@ -215,6 +215,10 @@ oh_apps_change() {
   local verb=$1 id cur new=''
   shift
   (($#)) || oh_die "usage: omarchohard $verb APP...   (apps: $(oh_app_ids | grep -vx m365 | tr '\n' ' '))"
+  if ! oh_app_exists "${1,,}"; then
+    oh_web_change "$verb" "${@,,}"
+    return
+  fi
   cur=$(oh_enabled_apps | tr '\n' ' ')
   for id in "$@"; do
     id=${id,,}
@@ -342,6 +346,7 @@ oh_install() {
   done
   # mail=0 after an install with mail: give mailto back.
   [[ $mail == 0 ]] && oh_mime_release_types "$(oh_app_desktop_id outlook)" x-scheme-handler/mailto
+  [[ -z ${OH_CFG[workspace]:-} ]] || oh_web_sync "$bin"
   oh_setup_entry_write "$bin"
   oh_nautilus_scripts_write "$bin"
   # The desktop tier's "Open in Windows", kept pointing at this copy.
@@ -351,6 +356,7 @@ oh_install() {
   ((prewarm)) && oh_prewarm on
   oh_say ""
   oh_say "Installed. Next:"
+  oh_say "  omarchohard apps pick        add Google, classroom and office tools"
   oh_say "  omarchohard login            sign in once with your school or work account"
   oh_say "  omarchohard onedrive setup   put your OneDrive on disk so files open from Files"
   oh_say "  omarchohard doctor           check everything"

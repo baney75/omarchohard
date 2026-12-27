@@ -29,6 +29,54 @@ setup. Its first question is which Office you want:
 Setup recommends native Office, then desktop Office, only when your machine
 can run it, and says why when it cannot. Teams is a web app either way.
 
+## School and office apps (Nightly)
+
+Use the Nightly channel for these commands. Stable 0.3.0 stays the default.
+To try just the school and office launchers without setting Office file handlers,
+start with the command below. Existing Nightly users can run `omarchohard update`.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/baney75/omarchohard/main/install.sh | bash -s -- --channel nightly --no-setup
+omarchohard apps pick
+```
+
+Run `omarchohard apps` to see the catalog and bundle membership. Add individual
+apps or a bundle. Adding a bundle keeps your current launchers. Removing a
+bundle removes its listed apps, including ones shared with another bundle.
+
+```sh
+omarchohard add student       # Classroom, Scholar, Zotero, Overleaf and more
+omarchohard add office        # Slack, Meet, Zoom, Notion, Trello and more
+omarchohard add google        # Google Workspace, including Forms and Keep
+omarchohard add github canva
+omarchohard remove zoom
+omarchohard login google
+omarchohard launch drive
+omarchohard new doc           # also sheet or slides
+```
+
+For school or company SSO, use your organization's official HTTPS home page.
+Replace the examples below. Use a plain host and optional path, never a
+temporary login link. Other portal names are `work`, `moodle` and `blackboard`.
+
+```sh
+omarchohard portal school https://portal.example.edu/
+omarchohard portal canvas https://campus.instructure.com/
+omarchohard login school
+omarchohard launch canvas
+```
+
+Sign in and complete MFA in a normal browser window where you can check the
+address. You can also use `omarchohard login slack` or another app ID. Apps
+reuse the selected browser profile, including an isolated profile if configured.
+Your organization decides which services share a session and when you must
+sign in again. A Microsoft account hint only goes to Microsoft. Omarchohard
+stores portal URLs locally and leaves sign-in cookies to the browser.
+
+Run `omarchohard apps repair` to rebuild shortcuts. Switching back with
+`omarchohard channel stable` keeps the web links and your settings. Manage
+the extra apps on Nightly.
+
 ## How desktop Office works
 
 Desktop Office runs in a Windows virtual machine you never see.

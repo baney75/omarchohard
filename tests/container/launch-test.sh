@@ -58,3 +58,5 @@ for app in word excel powerpoint outlook onenote teams onedrive; do
   printf '   %-10s %5d ms  %s\n' "$app" "$(($(now_ms) - start))" "$found"
 done
 echo "launch-test: all 7 apps mapped a window"
+
+python3 /src/tests/container/session-test.py

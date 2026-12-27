@@ -113,13 +113,33 @@ oh_app_window() {
     read -r -a extra <<<"$OMARCHOHARD_BROWSER_FLAGS"
     args+=("${extra[@]}")
   fi
-  oh_spawn "$bin" "${args[@]}" --no-first-run --no-default-browser-check "--app=$url"
+  args+=(--no-first-run --no-default-browser-check)
+  if [[ ${3:-} == login ]]; then
+    args+=(--new-window "$url")
+  else
+    args+=("--app=$url")
+  fi
+  oh_spawn "$bin" "${args[@]}"
 }
 
 oh_launch() {
   oh_config_load
   local id=${1:-} url=${2:-}
-  oh_app_require "$id"
+  local web_id web_name web_url web_groups
+  if ! oh_app_exists "$id"; then
+    # Keep the optional catalog off the hot Office path.
+    # shellcheck source=/dev/null
+    declare -F oh_web_find >/dev/null || source "$OH_LIB/workspace.sh"
+    oh_web_find "$id" || oh_app_require "$id"
+    (($# == 1)) || oh_die "launch an app by name or use open URL separately"
+    if [[ -z $web_url ]]; then
+      oh_web_resolve
+      oh_app_window "$web_url" 0 login
+    else
+      oh_app_window "$web_url" 1
+    fi
+    return
+  fi
   if [[ -n $url ]]; then
     oh_app_window "$url" 0
   else
@@ -129,7 +149,23 @@ oh_launch() {
 
 oh_login() {
   oh_config_load
-  local email
+  local email web_id web_name web_url web_groups
+  case ${1:-} in
+  microsoft) shift ;;
+  '' | --email) ;;
+  *)
+    (($# == 1)) || oh_die "login takes one provider. --email is for Microsoft only"
+    if [[ $1 == google ]]; then
+      web_url=https://accounts.google.com/
+    else
+      oh_web_find "$1" || oh_die "unknown sign-in provider. See omarchohard apps"
+      oh_web_resolve
+    fi
+    oh_say "Check the address in your browser before signing in."
+    oh_app_window "$web_url" 0 login
+    return
+    ;;
+  esac
   email=$(oh_config_get email)
   while (($#)); do
     case $1 in
@@ -147,9 +183,8 @@ oh_login() {
     oh_config_set email "$email"
     url+="?login_hint=$(oh_urlencode_path "$email")"
   fi
-  oh_say "Opening Microsoft sign-in. Sign in once (your school or work SSO page will appear);"
-  oh_say "every omarchohard app shares this browser profile, so they all stay signed in."
-  oh_app_window "$url" 0
+  oh_say "Opening Microsoft sign-in in the same browser profile as your apps."
+  oh_app_window "$url" 0 login
 }
 
 # Prewarm keeps one windowless browser resident so new app windows skip

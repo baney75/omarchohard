@@ -624,6 +624,9 @@ oh_setup() {
       oh_say "Sign in next: $signin_note${want_email:+ (as $want_email)}"
     fi
   fi
+  if ((! json)) && oh_ui_interactive; then
+    oh_say "More apps: run omarchohard apps pick for Google, study and office tools."
+  fi
   if ((pause)) && oh_ui_interactive; then
     read -r -s -n 1 -p "Press any key to close." <&"$OH_TTY_FD" || true
     printf '\n' >&2
