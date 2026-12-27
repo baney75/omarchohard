@@ -149,9 +149,13 @@ onedrive_rclone() {
 
 @test "share without --link opens an Office file in its app to share by name" {
   onedrive_rclone
+  # Reproduce a detached launcher that writes after the CLI returns.
+  # shellcheck disable=SC2016
+  stub chromium 'sleep 0.3; printf "%s\n" "$*" >>"$HOME/chromium.log"'
   printf 'x' >"$HOME/OneDrive/Docs/Talk.pptx"
   run "$OH" share "$HOME/OneDrive/Docs/Talk.pptx"
   [ "$status" -eq 0 ]
+  wait_for_calls "$HOME/chromium.log"
   grep -q 'Docs/Talk.pptx?web=1' "$HOME/chromium.log"
 }
 
