@@ -56,11 +56,13 @@ oh_spawn() {
 }
 
 # share/omarchohard/VERSION in releases and packages; VERSION in a checkout.
-oh_version() {
-  local v
-  v=$(cat "$OH_SHARE/VERSION" 2>/dev/null || cat "$OH_ROOT/VERSION" 2>/dev/null || true)
-  printf '%s\n' "${v:-unknown}"
-}
+OH_VERSION=unknown
+if [[ -r $OH_SHARE/VERSION ]]; then
+  OH_VERSION=$(<"$OH_SHARE/VERSION")
+elif [[ -r $OH_ROOT/VERSION ]]; then
+  OH_VERSION=$(<"$OH_ROOT/VERSION")
+fi
+oh_version() { printf '%s\n' "$OH_VERSION"; }
 
 oh_have() { command -v "$1" >/dev/null 2>&1; }
 

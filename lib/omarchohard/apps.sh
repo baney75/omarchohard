@@ -101,16 +101,19 @@ oh_app_for_file() {
 # The apps the user chose (config `apps`: "all" or a comma list). Microsoft 365
 # home is always kept, as it is the way to every other app and to Copilot.
 oh_enabled_apps() {
-  local want id
-  want=,$(oh_config_get apps),
-  want=${want// /}
+  local id
   for id in $(oh_app_ids); do
-    [[ $want == ,all, || $want == ,, || $want == *",$id,"* || $id == m365 ]] && printf '%s\n' "$id"
+    oh_app_enabled "$id" && printf '%s\n' "$id"
   done
   return 0
 }
 
-oh_app_enabled() { oh_enabled_apps | grep -qxF -- "$1"; }
+# grep -q on a pipe can close the reader while the list is still being
+# written. With pipefail that made even selected apps look disabled.
+oh_app_enabled() {
+  local want=,${OH_CFG[apps]// /},
+  [[ $want == ,all, || $want == ,, || $want == *",$1,"* || $1 == m365 ]]
+}
 
 # Normalize a user list ("Teams, word") to known ids in table order; "all"
 # stays "all". Callers check the status, as oh_die in $(...) only ends the subshell.

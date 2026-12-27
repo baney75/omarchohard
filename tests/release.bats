@@ -87,7 +87,7 @@ installed() { "$HOME/.local/bin/omarchohard" "$@"; }
 }
 
 @test "install.sh refuses a checksum mismatch and installs nothing" {
-  cp -r "$RB" "$BATS_TEST_TMPDIR/bad"
+  cp -R "$RB" "$BATS_TEST_TMPDIR/bad"
   printf '%064d  omarchohard.tar.gz\n' 0 >"$BATS_TEST_TMPDIR/bad/latest/download/omarchohard.tar.gz.sha256"
   OMARCHOHARD_RELEASE_BASE=file://$BATS_TEST_TMPDIR/bad run bash "$OH_REPO_ROOT/install.sh"
   [ "$status" -eq 1 ]
@@ -134,7 +134,7 @@ installed() { "$HOME/.local/bin/omarchohard" "$@"; }
 
 @test "a checksum mismatch on update refuses and changes nothing" {
   bash "$OH_REPO_ROOT/install.sh" >/dev/null 2>&1
-  cp -r "$RB" "$BATS_TEST_TMPDIR/bad"
+  cp -R "$RB" "$BATS_TEST_TMPDIR/bad"
   printf '%064d  omarchohard.tar.gz\n' 0 >"$BATS_TEST_TMPDIR/bad/download/nightly/omarchohard.tar.gz.sha256"
   config_before=$(cat "$XDG_CONFIG_HOME/omarchohard/config")
   current_before=$(readlink "$DATA/current")
@@ -172,7 +172,7 @@ installed() { "$HOME/.local/bin/omarchohard" "$@"; }
 
 @test "a channel version of .. is refused by install.sh and by update" {
   mkdir -p "$DATA/keep"
-  cp -r "$RB" "$BATS_TEST_TMPDIR/bad"
+  cp -R "$RB" "$BATS_TEST_TMPDIR/bad"
   printf '..\n' >"$BATS_TEST_TMPDIR/bad/latest/download/omarchohard.version"
   OMARCHOHARD_RELEASE_BASE=file://$BATS_TEST_TMPDIR/bad run bash "$OH_REPO_ROOT/install.sh" --no-setup
   [ "$status" -eq 1 ]
@@ -184,4 +184,117 @@ installed() { "$HOME/.local/bin/omarchohard" "$@"; }
   [ "$status" -eq 1 ]
   [[ $output == *"bad version"* ]]
   [ -d "$DATA/keep" ]
+}
+
+@test "mixed release files and broken checksums leave the working version in place" {
+  bash "$OH_REPO_ROOT/install.sh" --no-setup
+  cp -R "$RB" "$BATS_TEST_TMPDIR/bad"
+  export OMARCHOHARD_RELEASE_BASE=file://$BATS_TEST_TMPDIR/bad
+  local dir=$BATS_TEST_TMPDIR/bad/latest/download
+  printf '0.0.1\n' >"$dir/omarchohard.version"
+  run bash "$OH_REPO_ROOT/install.sh" --no-setup
+  [ "$status" = 1 ]
+  [[ $output == *"release changed"* ]]
+  [ ! -e "$DATA/releases/0.0.1" ]
+  for checksum in '' broken; do
+    printf '%s\n' "$checksum" >"$dir/omarchohard.tar.gz.sha256"
+    run bash "$OH_REPO_ROOT/install.sh" --no-setup
+    [ "$status" = 1 ]
+    [[ $output == *"checksum mismatch"* ]]
+    [ "$(installed version)" = "omarchohard $STABLE" ]
+  done
+}
+
+@test "nightly update rejects a mismatched archive, retries and returns to stable with settings" {
+  bash "$OH_REPO_ROOT/install.sh" --channel nightly --no-setup
+  installed install --apps word,teams --isolated --no-mail
+  local conf=$XDG_CONFIG_HOME/omarchohard/config
+  cp -R "$RB" "$BATS_TEST_TMPDIR/mixed"
+  export OMARCHOHARD_RELEASE_BASE=file://$BATS_TEST_TMPDIR/mixed
+  local nightly=$BATS_TEST_TMPDIR/mixed/download/nightly
+  printf '%s\n' "$NIGHTLY.1" >"$nightly/omarchohard.version"
+  run installed update
+  [ "$status" = 1 ]
+  [[ $output == *"release changed"* ]]
+  [ "$(installed version)" = "omarchohard $NIGHTLY" ]
+  grep -qx channel=nightly "$conf"
+  SOURCE_DATE_EPOCH=1735689600 "$OH_REPO_ROOT/scripts/build-release.sh" nightly "$nightly"
+  dummy_app viewer
+  xdg-mime default viewer.desktop application/msword
+  installed update
+  [ "$(installed version)" = "omarchohard $(cat "$nightly/omarchohard.version")" ]
+  [ "$(mime_default application/msword)" = viewer.desktop ]
+  xdg-mime default omarchohard-word.desktop application/msword
+  installed channel stable
+  [ "$(installed version)" = "omarchohard $STABLE" ]
+  grep -qx channel=stable "$conf"
+  grep -qx profile=isolated "$conf"
+  grep -qx mail=0 "$conf"
+  [ -f "$APPS/omarchohard-word.desktop" ]
+  [ -f "$APPS/omarchohard-teams.desktop" ]
+  [ ! -f "$APPS/omarchohard-excel.desktop" ]
+  installed doctor
+}
+
+@test "an executable directory or symlink cannot replace a working release" {
+  bash "$OH_REPO_ROOT/install.sh" --no-setup
+  cp -R "$RB" "$BATS_TEST_TMPDIR/invalid"
+  export OMARCHOHARD_RELEASE_BASE=file://$BATS_TEST_TMPDIR/invalid
+  local dir v tree=$BATS_TEST_TMPDIR/tree
+  for dir in "$BATS_TEST_TMPDIR/invalid"/{latest/download,download/nightly}; do
+    v=$(cat "$dir/omarchohard.version")
+    mkdir -p "$tree/$v/share/omarchohard" "$tree/$v/bin"
+    cp "$dir/omarchohard.version" "$tree/$v/share/omarchohard/VERSION"
+    if [[ $v == "$STABLE" ]]; then
+      mkdir "$tree/$v/bin/omarchohard"
+    else
+      ln -s /bin/true "$tree/$v/bin/omarchohard"
+    fi
+    tar czf "$dir/omarchohard.tar.gz" -C "$tree" "$v"
+    (cd "$dir" && sha256sum omarchohard.tar.gz >omarchohard.tar.gz.sha256)
+  done
+  run bash "$OH_REPO_ROOT/install.sh" --no-setup
+  [ "$status" = 1 ]
+  run installed channel nightly
+  [ "$status" = 1 ]
+  [ "$(installed version)" = "omarchohard $STABLE" ]
+  grep -qx channel=stable "$XDG_CONFIG_HOME/omarchohard/config"
+}
+
+@test "missing runtime files cannot break a reinstall or channel change" {
+  bash "$OH_REPO_ROOT/install.sh" --no-setup
+  cp -R "$RB" "$BATS_TEST_TMPDIR/incomplete"
+  export OMARCHOHARD_RELEASE_BASE=file://$BATS_TEST_TMPDIR/incomplete
+  local dir v
+  for dir in "$BATS_TEST_TMPDIR/incomplete"/{latest/download,download/nightly}; do
+    v=$(cat "$dir/omarchohard.version")
+    (cd "$dir" && tar xzf omarchohard.tar.gz &&
+      rm "omarchohard-$v/lib/omarchohard/common.sh" &&
+      tar czf omarchohard.tar.gz "omarchohard-$v" &&
+      sha256sum omarchohard.tar.gz >omarchohard.tar.gz.sha256)
+  done
+  run bash "$OH_REPO_ROOT/install.sh" --no-setup
+  [ "$status" = 1 ]
+  [[ $output == *"incomplete release"* ]]
+  run installed channel nightly
+  [ "$status" = 1 ]
+  [[ $output == *"incomplete release"* ]]
+  [ "$(installed version)" = "omarchohard $STABLE" ]
+  grep -qx channel=stable "$XDG_CONFIG_HOME/omarchohard/config"
+}
+
+@test "the updater's suggested retry keeps another viewer's Word default" {
+  bash "$OH_REPO_ROOT/install.sh" --install
+  dummy_app viewer
+  xdg-mime default viewer.desktop application/msword
+  local state=$XDG_STATE_HOME/omarchohard
+  sed -i '/^application\/msword-template\t/d' "$state/mime-backup.tsv"
+  xdg-mime default viewer.desktop application/msword-template
+  stub xdg-mime 'exit 1'
+  run installed channel nightly
+  [[ $output == *"run: OH_NEW_TYPES_ONLY=1 omarchohard install"* ]]
+  rm "$STUBS/xdg-mime"
+  OH_NEW_TYPES_ONLY=1 installed install
+  [ "$(mime_default application/msword)" = viewer.desktop ]
+  [ "$(mime_default application/msword-template)" = omarchohard-word.desktop ]
 }
