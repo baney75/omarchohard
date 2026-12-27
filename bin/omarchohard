@@ -14,6 +14,7 @@ OH_SHARE=$OH_ROOT/share/omarchohard
 source "$OH_LIB/common.sh"
 modules=(apps browser workspace integrate open onedrive release doctor desktop native setup agent share)
 case ${1:-} in
+ready) modules=(ready) ;;
 version | --version | -V | help | --help | -h) modules=() ;;
 launch)
   modules=(apps browser integrate)
@@ -59,6 +60,7 @@ Everyday
                          outlook, onenote, teams, onedrive, m365)
   open FILE|URL          Open a document in the right app
   doctor [--json]        Check every launcher, handler and service
+  ready [meetings|research|all]  Check screen sharing or local citation tools
   share [--link] FILE    Share through OneDrive (also in Files: right-click, Scripts)
   add APP... | remove APP...
                          Choose which apps are installed (teams, onenote, ...)
@@ -132,6 +134,7 @@ main() {
   launch) oh_launch "$@" ;;
   open) oh_open "$@" ;;
   doctor) oh_doctor "$@" ;;
+  ready) oh_ready "$@" ;;
   onedrive) oh_onedrive "$@" ;;
   prewarm) oh_prewarm "$@" ;;
   desktop) oh_desktop "$@" ;;
