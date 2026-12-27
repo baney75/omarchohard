@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 
 Item {
     id: root
@@ -35,6 +36,7 @@ Item {
     }
     function toggle() {
         if (bar?.sessionLocked) return
+        if (finder.visible) { finder.visible = false; return }
         popup.visible = !popup.visible
         if (popup.visible) {
             generation++
@@ -115,13 +117,168 @@ Item {
     Connections {
         target: root.bar
         ignoreUnknownSignals: true
-        function onSessionLockedChanged() { if (root.bar.sessionLocked) popup.visible = false }
+        function onSessionLockedChanged() { if (root.bar.sessionLocked) { popup.visible = false; finder.visible = false } }
+    }
+    readonly property alias finder: finder
+    PanelWindow {
+        id: finder
+        color: "transparent"
+        visible: false
+        screen: root.QsWindow.window?.screen ?? null
+        implicitWidth: Math.min(504, (screen?.width ?? 390) - 32)
+        anchors.top: true
+        margins.top: Math.round((screen?.height ?? 670) * .18)
+        implicitHeight: Math.min(118 + Math.min(6, results.length) * 53, Math.floor((screen?.height ?? 670) * .75))
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        exclusionMode: ExclusionMode.Ignore
+        property int revision: 0
+        property string error: ""
+        readonly property var results: {
+            if (!visible) return []
+            const term = search.text.trim().toLowerCase()
+            const matches = []
+            for (const app of DesktopEntries.applications.values) {
+                const id = app.id || ""
+                if (app.noDisplay || app.hidden || !app.name || !/^[^./\x00-\x1f\x7f-][^/\x00-\x1f\x7f]{0,239}$/.test(id)) continue
+                const label = app.name.replace(/\s+/g, " ").trim()
+                const name = label.toLowerCase()
+                if (label && (name.includes(term) || (id.toLowerCase() + ".desktop").includes(term)))
+                    matches.push({id, name: label, icon: app.icon || "", rank: name === term ? 0 : name.startsWith(term) ? 1 : 2})
+            }
+            return matches.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name))
+        }
+        function openApp(index) {
+            if (handoff.running || !visible || root.bar?.sessionLocked || !results[index]) return
+            error = ""
+            handoff.started = revision
+            handoff.command = ["/usr/bin/gtk-launch", "--", results[index].id + ".desktop"]
+            handoff.running = true
+        }
+        onVisibleChanged: {
+            revision++
+            error = ""
+            if (visible) list.currentIndex = 0
+        }
+        Process {
+            id: handoff
+            property int started
+            onExited: code => {
+                if (started !== finder.revision) return
+                if (code === 0) finder.visible = false
+                else finder.error = "Could not open app. Check the installation and retry."
+            }
+        }
+        Timer {
+            interval: 7500
+            running: handoff.running
+            onTriggered: {
+                if (handoff.started === finder.revision) finder.error = "Launch timed out. Try again."
+                handoff.started = -1
+                handoff.running = false
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            color: root.paper
+            radius: 16
+            border.color: Qt.alpha(root.ink, .25)
+            // Unload the editor on close or lock, including its undo history.
+            Loader {
+                id: search
+                active: finder.visible
+                readonly property string text: item?.text ?? ""
+                anchors { left: parent.left; top: parent.top; right: close.left; margins: 14 }
+                height: 42
+                onLoaded: item.forceActiveFocus()
+                sourceComponent: TextField {
+                    objectName: "app-query"
+                    focus: true
+                    leftPadding: 12
+                    color: root.ink
+                    placeholderText: "Search installed apps"
+                    placeholderTextColor: Qt.alpha(root.ink, .65)
+                    font.pixelSize: 16
+                    maximumLength: 128
+                    background: Rectangle { radius: 9; color: Qt.alpha(root.ink, .075); border.color: Qt.alpha(root.ink, .35) }
+                    onTextChanged: { list.currentIndex = 0; finder.error = "" }
+                    onTextEdited: finder.revision++
+                    onAccepted: finder.openApp(list.currentIndex)
+                    Keys.onEscapePressed: finder.visible = false
+                    Keys.onDownPressed: list.incrementCurrentIndex()
+                    Keys.onUpPressed: list.decrementCurrentIndex()
+                }
+            }
+            Button {
+                id: close
+                anchors { top: parent.top; right: parent.right; margins: 14 }
+                height: 42
+                text: "Close"
+                palette.buttonText: root.ink
+                flat: true
+                focusPolicy: Qt.NoFocus
+                onClicked: finder.visible = false
+            }
+            Text {
+                id: hint
+                anchors { top: search.bottom; left: parent.left; right: parent.right; margins: 15 }
+                color: Qt.alpha(root.ink, .78)
+                font.pixelSize: 13
+                wrapMode: Text.WordWrap
+                text: finder.error || (handoff.running ? "Opening app..." : list.count ? "Use ↑ and ↓ to choose. Enter opens the app." : "No installed apps match. Try another name.")
+            }
+            ListView {
+                id: list
+                anchors { top: hint.bottom; bottom: parent.bottom; left: parent.left; right: parent.right; margins: 14 }
+                clip: true
+                spacing: 3
+                model: finder.results
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar {}
+                delegate: Button {
+                    id: hit
+                    required property int index
+                    required property var modelData
+                    objectName: "result-" + modelData.id
+                    width: list.width
+                    height: 50
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: modelData.name
+                    background: Rectangle {
+                        radius: 9
+                        color: Qt.alpha(root.ink, hit.ListView.isCurrentItem ? .16 : hit.hovered ? .09 : .025)
+                        Rectangle {
+                            visible: hit.ListView.isCurrentItem
+                            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                            width: 3; height: 26; radius: 2
+                            color: root.ink
+                        }
+                    }
+                    contentItem: Item {
+                        clip: true
+                        Image {
+                            id: symbol
+                            anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
+                            width: 28; height: 28
+                            readonly property string icon: hit.modelData.icon
+                            source: (/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/.test(icon) && Quickshell.iconPath(icon, true)) || "school.svg"
+                        }
+                        Column {
+                            anchors { left: symbol.right; leftMargin: 12; right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            Text { width: parent.width; color: root.ink; font.pixelSize: 15; text: hit.modelData.name; textFormat: Text.PlainText; maximumLineCount: 1; elide: Text.ElideRight }
+                            Text { width: parent.width; color: Qt.alpha(root.ink, .66); font.pixelSize: 12; text: hit.modelData.id; textFormat: Text.PlainText; maximumLineCount: 1; elide: Text.ElideRight }
+                        }
+                    }
+                    onClicked: finder.openApp(index)
+                }
+            }
+        }
     }
     PopupWindow {
         id: popup
         color: "transparent"
         implicitWidth: Math.min(334, (root.QsWindow.window?.screen?.width ?? 390) - 24)
-        implicitHeight: Math.min(534, (root.QsWindow.window?.screen?.height ?? 760) - 66)
+        implicitHeight: Math.min(578, (root.QsWindow.window?.screen?.height ?? 760) - 66)
         anchor {
             item: root
             adjustment: PopupAdjustment.Slide
@@ -150,6 +307,30 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 20; font.bold: true }
                         Button { text: "Close"; flat: true; palette.buttonText: root.ink
                             onClicked: popup.visible = false }
+                    }
+                    Button {
+                        objectName: "find-apps"
+                        width: parent.width
+                        height: 38
+                        id: findApps
+                        Accessible.name: "Find installed apps"
+                        contentItem: Row {
+                            spacing: 10
+                            leftPadding: 8
+                            Item {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 18; height: 18
+                                Rectangle { width: 13; height: 13; radius: 7; border.width: 2; border.color: root.ink; color: "transparent" }
+                                Rectangle { x: 10; y: 13; width: 8; height: 2; rotation: 45; color: root.ink }
+                            }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "Find installed apps"; color: root.ink; font.pixelSize: 15 }
+                        }
+                        background: Rectangle { radius: 9; color: Qt.alpha(root.ink, findApps.hovered ? .19 : .11) }
+                        onClicked: {
+                            if (root.bar?.sessionLocked) return
+                            popup.visible = false
+                            finder.visible = true
+                        }
                     }
                     Text {
                         text: root.launchError || root.note || "Pin apps to keep them at the top."

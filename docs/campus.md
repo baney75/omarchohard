@@ -2,9 +2,15 @@
 
 Campus is an optional shortcut menu for people with their own Linux account. Click **Campus**, open **Microsoft 365** and sign in through the university. Complete any MFA in the browser. Open **OneDrive** for school files. The provider decides which apps can reuse a login. Campus never asks for a password.
 
+## Open an app outside the list
+
+Choose **Find installed apps**. Type part of a name or desktop ID. Use the arrow keys to choose a result and press Enter, or click it. Escape closes search. If an app fails to open, check the installation and try again in the same search.
+
+Campus reads the desktop entries on this computer. Apps installed by campus IT or a package manager can appear without a catalog update. For a missing app, check that it has a visible desktop entry in the current session. Search runs locally and clears on close or lock. Machine-specific results stay out of the roaming pin file.
+
 ## Install, update or remove
 
-Use an Omarchy release with [shell plugins](https://github.com/omacom/omarchy/blob/quattro/manual/32-shell-plugins.md), Quickshell, GIO and Python 3. Review the repository before enabling it. Plugins execute as your account.
+Use an Omarchy release with [shell plugins](https://github.com/omacom/omarchy/blob/quattro/manual/32-shell-plugins.md), Quickshell, GIO, GTK 3 (for `gtk-launch`) and Python 3. Review the repository before enabling it. Plugins execute as your account.
 
 ```sh
 omarchy plugin add https://github.com/baney75/omarchohard.git --enable
