@@ -94,8 +94,9 @@ oh_win_pin() {
   tmp=$(mktemp "$OH_APPS_DIR/.oh-win.XXXXXXXX")
   {
     printf '[Desktop Entry]\nType=Application\nName=%s\n' "$id"
-    printf 'Exec=%s win run %s\n' "$(oh_desktop_exec_arg "$bin")" "$id"
+    printf 'Exec=%s win run %s -- %%F\n' "$(oh_desktop_exec_arg "$bin")" "$id"
     printf 'Terminal=false\nIcon=%s\nCategories=Utility;\nX-Omarchohard-Windows=%s\n' "$icon" "$id"
+    printf 'Actions=OpenFile;\n\n[Desktop Action OpenFile]\nName=Open File…\nExec=%s win choose %s\n' "$(oh_desktop_exec_arg "$bin")" "$id"
   } >"$tmp"
   printf '%s\n' "$target" >"$dir/target.tmp"
   mv -T -- "$dir/target.tmp" "$dir/target"
@@ -113,19 +114,70 @@ oh_win_pin() {
   oh_ok "Pinned $id. Prepare it now with omarchohard win warm $id or open it from the launcher."
 }
 
+oh_win_gui() {
+  if oh_dry; then
+    oh_say "would open the Windows app picker"
+    return
+  fi
+  if [[ ! -x /usr/bin/python3 || ! -f $OH_SHARE/add-app.py ]]; then
+    oh_die "Install Python and reinstall Omarchohard to use the picker, or use win pin."
+  fi
+  exec /usr/bin/python3 -I -B "$OH_SHARE/add-app.py" "$OH_SELF" "$@"
+}
+
+oh_win_id() { [[ $1 =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$ ]]; }
+
+oh_win_document() {
+  local file=$1 part
+  [[ $file == /* && -f $file && -r $file ]] || oh_die "Choose a readable local document by absolute path."
+  oh_require_line "$file" "document"
+  IFS= read -r -d '' file < <(realpath -ez -- "$file") || oh_die "Cannot resolve the selected document"
+  oh_require_line "$file" "resolved document"
+  [[ $file != *[\\:*\?\"\<\>\|]* ]] || oh_die "Rename the document to remove Windows-reserved characters."
+  local -a parts
+  IFS=/ read -ra parts <<<"$file"
+  for part in "${parts[@]}"; do
+    [[ $part != *[.\ ] && ! ${part^^} =~ ^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|$) ]] ||
+      oh_die "Rename the document to avoid a Windows-reserved name."
+  done
+  files+=("Z:${file//\//\\}")
+  originals+=("$file")
+}
+
 oh_windows() {
   local action=${1:-} id=${2:-} target='' LC_ALL=C
   local root=${XDG_DATA_HOME:-$HOME/.local/share}/omarchohard-windows dir entry path
-  [[ $id =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$ ]] ||
+  local -a files=() originals=()
+  local document
+  if [[ $action == add && $# == 1 ]]; then
+    oh_win_gui; return
+  fi
+  oh_win_id "$id" ||
     oh_die "Use win setup|list|pin|run|warm|unpin NAME. Choose a short name such as lab-tools."
   dir=$root/$id
   entry=$OH_APPS_DIR/omarchohard-win-$id.desktop
-  if [[ $action == run && ! -t 2 ]] && ! oh_dry && oh_have notify-send; then
-    trap 'rc=$?; if ((rc)); then notify-send -a Omarchohard "Could not open $id" "Check the pinned file and required components. Run omarchohard win run $id for details." 2>/dev/null || :; fi' EXIT
+  if [[ $action == choose && $# == 2 ]]; then
+    oh_win_gui "$id"
+    return
+  fi
+  if [[ $action == open && $# == 2 ]]; then oh_die "Choose a document to open."; fi
+  if [[ $action == run && ${3:-} == -- ]]; then
+    shift 3
+    set -- open "$id" "$@"
+    action=open
+  fi
+  if [[ ($action == run || $action == open) && ! -t 2 ]] && ! oh_dry && oh_have notify-send; then
+    trap 'rc=$?; if ((rc)); then notify-send -a Omarchohard "Could not open $id" "Check the selected files and required components. Run omarchohard win run $id for details." 2>/dev/null || :; fi' EXIT
+  fi
+  if [[ $action == open ]]; then
+    shift 2
+    for document in "$@"; do oh_win_document "$document"; done
+    set -- run "$id"
+    action=run
   fi
   case $action:$# in
   setup:3 | pin:3 | run:3) oh_win_file "$3" ;;
-  graphics:2 | graphics:3 | run:2 | warm:2 | list:2 | unpin:2) ;;
+  prepare:2 | graphics:2 | graphics:3 | run:2 | warm:2 | list:2 | unpin:2) ;;
   *) oh_die "Check omarchohard help for win $action usage." ;;
   esac
   umask 077
@@ -193,6 +245,12 @@ oh_windows() {
       touch "$dir/initialized"
     fi
   fi
+  if [[ $action == prepare ]]; then return 0; fi
+  for document in "${originals[@]}"; do
+    if oh_dry; then continue; fi
+    [[ $WINEPREFIX/dosdevices/z: -ef / && $WINEPREFIX/dosdevices/z:$document -ef $document ]] ||
+      oh_die "Check the Z: mapping before opening documents."
+  done
   # Neither wineserver nor the GUI may hold the app's registration lock.
   exec 9>&-
   if [[ $action == warm ]]; then
@@ -207,7 +265,7 @@ oh_windows() {
     fi
     oh_run "$WINELOADER" msiexec.exe /i "Z:${target//\//\\}" || oh_die "Installer failed for $id"
   else
-    oh_run "$WINELOADER" "$target" || oh_die "$id exited with an error. Check the program requirements, including .NET, or try win graphics $id software."
+    oh_run "$WINELOADER" "$target" "${files[@]}" || oh_die "$id exited with an error. Check the program requirements, including .NET, or try win graphics $id software."
   fi
   if [[ $action == setup ]]; then oh_say "Find the installed executable with omarchohard win list $id"; fi
 }
