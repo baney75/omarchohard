@@ -256,3 +256,19 @@ esac'
   sleep 0.3
   [ ! -e "$HOME/chromium.log" ]
 }
+
+@test "web launcher skips unused modules and still focuses the isolated profile" {
+  local root=$BATS_TEST_TMPDIR/minimal
+  mkdir -p "$root/lib/omarchohard"
+  cp "$OH_REPO_ROOT"/lib/omarchohard/{common,apps,browser,integrate,open}.sh "$root/lib/omarchohard/"
+  printf 'profile=isolated\n' >>"$XDG_CONFIG_HOME/omarchohard/config"
+  export OMARCHOHARD_ROOT=$root
+  run "$OH" open --app word
+  [ "$status" = 0 ]
+  [[ $output == *--profile-directory=Omarchohard* ]]
+  [ "$(app_url)" = https://word.cloud.microsoft/ ]
+  stub hyprctl 'echo "[{\"class\":\"chrome-word.cloud.microsoft__-Omarchohard\",\"address\":\"0xabc\"}]"'
+  run "$OH" open --app word
+  [ "$status" = 0 ]
+  [[ $output == *address:0xabc* && $output != *--app=* ]]
+}

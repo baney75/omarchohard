@@ -30,7 +30,7 @@ oh_channel_valid() {
   return 1
 }
 
-oh_fetch() { curl -fsSL --retry 2 --connect-timeout 10 -o "$2" "$1"; }
+oh_fetch() { curl -fsSL --retry 2 --connect-timeout 10 --max-time 120 -o "$2" "$1"; }
 
 oh_self_managed() { [[ $OH_ROOT == "$OH_RELEASES_DIR"/* ]]; }
 
@@ -47,9 +47,9 @@ oh_channel() {
 
 # The config keeps the old channel until the new channel's build is installed,
 # so a failed download or checksum leaves everything as it was.
-oh_update() {
+oh_update() (
   oh_config_load
-  local check=0 channel='' asked=0 latest tmp dest
+  local check=0 channel='' asked=0 latest tmp dest stage=''
   while (($#)); do
     case $1 in
     --check) check=1 ;;
@@ -79,7 +79,7 @@ oh_update() {
   fi
 
   tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"; trap - RETURN' RETURN
+  trap 'rm -rf -- "$tmp"; if [[ -n $stage ]]; then rm -rf -- "$stage"; fi' EXIT
   oh_fetch "$(oh_channel_url "$channel" omarchohard.version)" "$tmp/version" ||
     oh_die "could not reach the $channel channel at $(oh_release_base)"
   latest=$(tr -d '[:space:]' <"$tmp/version")
@@ -103,24 +103,29 @@ oh_update() {
 
   mkdir -p "$OH_RELEASES_DIR"
   dest=$OH_RELEASES_DIR/$latest
-  rm -rf "$dest.partial"
-  mkdir -p "$dest.partial"
-  tar -xzf "$tmp/omarchohard.tar.gz" -C "$dest.partial" --strip-components=1
-  [[ -x $dest.partial/bin/omarchohard ]] || oh_die "release archive is missing bin/omarchohard"
-  rm -rf "$dest"
-  mv "$dest.partial" "$dest"
-  ln -sfn "$dest" "$OH_CURRENT.new"
-  mv -T "$OH_CURRENT.new" "$OH_CURRENT"
+  stage=$(mktemp -d "$OH_RELEASES_DIR/.update.XXXXXX.partial")
+  tar -xzf "$tmp/omarchohard.tar.gz" -C "$stage" --strip-components=1
+  [[ -x $stage/bin/omarchohard ]] || oh_die "release archive is missing bin/omarchohard"
+  [[ -f $stage/share/omarchohard/VERSION && $(<"$stage/share/omarchohard/VERSION") == "$latest" ]] ||
+    oh_die "release changed during download; run omarchohard update again"
+  if [[ -d $dest ]]; then
+    mv -T --exchange "$stage" "$dest" || oh_die "could not replace $dest atomically"
+  else
+    mv -T "$stage" "$dest"
+    stage=''
+  fi
+  ln -s "$dest" "$OH_RELEASES_DIR/.${tmp##*/}.link"
+  mv -T "$OH_RELEASES_DIR/.${tmp##*/}.link" "$OH_CURRENT"
   oh_release_prune
   oh_channel_commit "$channel"
   oh_ok "updated to $latest ($channel)"
 
   # Re-apply launchers and handlers with the new release's app table.
   if [[ -f $OH_STATE_DIR/manifest ]]; then
-    "$OH_CURRENT/bin/omarchohard" install >/dev/null 2>&1 || oh_warn "re-applying launchers failed; run: omarchohard install"
+    OH_NEW_TYPES_ONLY=1 "$OH_CURRENT/bin/omarchohard" install >/dev/null 2>&1 || oh_warn "re-applying launchers failed; run: omarchohard install"
   fi
   oh_update_desktop_hint
-}
+)
 
 # Desktop Office updates inside Windows, not with omarchohard.
 oh_update_desktop_hint() {

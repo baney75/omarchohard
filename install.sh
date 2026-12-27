@@ -52,7 +52,7 @@ channel_url() {
   esac
 }
 
-fetch() { curl -fsSL --retry 2 --connect-timeout 10 -o "$2" "$1"; }
+fetch() { curl -fsSL --retry 2 --connect-timeout 10 --max-time 120 -o "$2" "$1"; }
 
 check_deps() {
   local missing=() tool
@@ -130,7 +130,9 @@ main() {
 
   check_deps
 
-  local data releases current bindir link tmp version dest
+  local data releases current bindir link version dest archive_pid checksum_pid
+  # EXIT runs after main returns. Keep the two private paths in scope.
+  stage=''
   data=${XDG_DATA_HOME:-$HOME/.local/share}/omarchohard
   releases=$data/releases
   current=$data/current
@@ -142,36 +144,47 @@ main() {
   fi
 
   tmp=$(mktemp -d)
-  # shellcheck disable=SC2064 # expand now: tmp is local to main
-  trap "rm -rf '$tmp'" EXIT
+  trap 'rm -rf -- "$tmp"; if [[ -n $stage ]]; then rm -rf -- "$stage"; fi' EXIT
 
   say "Fetching the $channel channel from $OH_BASE"
+  fetch "$(channel_url "$channel" omarchohard.tar.gz)" "$tmp/omarchohard.tar.gz" &
+  archive_pid=$!
+  fetch "$(channel_url "$channel" omarchohard.tar.gz.sha256)" "$tmp/sha256" &
+  checksum_pid=$!
+  local failure=''
   fetch "$(channel_url "$channel" omarchohard.version)" "$tmp/version" ||
-    die "could not reach the $channel channel at $OH_BASE"
+    failure="could not reach the $channel channel at $OH_BASE"
+  wait "$archive_pid" || failure=${failure:-"download failed"}
+  wait "$checksum_pid" || failure=${failure:-"checksum download failed"}
+  [[ -z $failure ]] || die "$failure"
   version=$(tr -d '[:space:]' <"$tmp/version")
-  # It names a directory that is replaced with rm -rf, so no "..".
+  # The release must be a single directory name.
   [[ $version =~ ^[0-9A-Za-z][0-9A-Za-z.+_-]*$ && $version != *..* ]] || die "the $channel channel returned a bad version: $version"
 
-  fetch "$(channel_url "$channel" omarchohard.tar.gz)" "$tmp/omarchohard.tar.gz" || die "download failed"
-  fetch "$(channel_url "$channel" omarchohard.tar.gz.sha256)" "$tmp/sha256" || die "checksum download failed"
   (cd "$tmp" && printf '%s  omarchohard.tar.gz\n' "$(cut -d' ' -f1 sha256)" | sha256sum -c --quiet -) >/dev/null 2>&1 ||
     die "checksum mismatch; nothing was changed"
   ok "downloaded omarchohard $version, sha256 verified"
 
   dest=$releases/$version
   mkdir -p "$releases"
-  rm -rf "$dest.partial"
-  mkdir -p "$dest.partial"
-  tar -xzf "$tmp/omarchohard.tar.gz" -C "$dest.partial" --strip-components=1
-  [[ -x $dest.partial/bin/omarchohard ]] || die "release archive is missing bin/omarchohard"
-  rm -rf "$dest"
-  mv "$dest.partial" "$dest"
-  ln -sfn "$dest" "$current.new"
-  mv -T "$current.new" "$current"
+  stage=$(mktemp -d "$releases/.install.XXXXXX.partial")
+  tar -xzf "$tmp/omarchohard.tar.gz" -C "$stage" --strip-components=1
+  [[ -x $stage/bin/omarchohard ]] || die "release archive is missing bin/omarchohard"
+  [[ -f $stage/share/omarchohard/VERSION && $(<"$stage/share/omarchohard/VERSION") == "$version" ]] ||
+    die "release changed during download; run the installer again"
+  # A reinstall must never leave current pointing at a missing directory.
+  if [[ -d $dest ]]; then
+    mv -T --exchange "$stage" "$dest" || die "could not replace $dest atomically; your install is unchanged"
+  else
+    mv -T "$stage" "$dest"
+    stage=''
+  fi
+  ln -s "$dest" "$releases/.${tmp##*/}.link"
+  mv -T "$releases/.${tmp##*/}.link" "$current"
   ok "installed to $dest"
 
   mkdir -p "$bindir"
-  ln -sfn "$current/bin/omarchohard" "$link"
+  ln -sfnT "$current/bin/omarchohard" "$link"
   ok "linked $link"
 
   config_set channel "$channel"

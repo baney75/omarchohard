@@ -33,8 +33,8 @@ fi
 # Check a package installed in the pacman layout, in a fresh HOME.
 check_installed() {
   local name=$1 want=$2 got
-  pacman -Ql "$name" | grep -q ' /usr/bin/omarchohard$' || fail "$name has no /usr/bin/omarchohard"
-  pacman -Ql "$name" | grep -q ' /usr/lib/omarchohard/common.sh$' || fail "$name has no /usr/lib/omarchohard"
+  pacman -Ql "$name" | grep ' /usr/bin/omarchohard$' >/dev/null || fail "$name has no /usr/bin/omarchohard"
+  pacman -Ql "$name" | grep ' /usr/lib/omarchohard/common.sh$' >/dev/null || fail "$name has no /usr/lib/omarchohard"
   [[ $(cat /usr/share/omarchohard/VERSION) == "$want" ]] || fail "/usr/share/omarchohard/VERSION is not $want"
   got=$(omarchohard version)
   [[ $got == "omarchohard $want" ]] || fail "version: expected $want, got '$got'"
@@ -53,7 +53,7 @@ check_installed() {
     exec_bin=$(sed -n 's/^Exec=\([^ ]*\) open --app word.*/\1/p' "$HOME/.local/share/applications/omarchohard-word.desktop")
     [[ -x $exec_bin && $(readlink -f "$exec_bin") == /usr/bin/omarchohard ]] ||
       fail "Exec is '$exec_bin', not the packaged /usr/bin/omarchohard"
-    omarchohard update 2>&1 | grep -q 'installed by a package manager' || fail "update did not defer to pacman"
+    omarchohard update 2>&1 | grep 'installed by a package manager' >/dev/null || fail "update did not defer to pacman"
     omarchohard uninstall >/dev/null 2>&1
   )
 }

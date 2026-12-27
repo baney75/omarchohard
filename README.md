@@ -118,6 +118,15 @@ steps that each take one keypress:
 It ends by running `omarchohard doctor`. Run `omarchohard setup` again at any
 time to change an answer.
 
+**Skip the wizard.** With a Chromium-based browser installed, this adds
+the launchers and file and link handlers, including Outlook for email links.
+Open an app to sign in. Run `omarchohard setup` later for OneDrive and other
+options. Use `omarchohard uninstall` to restore your previous defaults.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/baney75/omarchohard/main/install.sh | bash -s -- --install
+```
+
 **From the launcher.** Install adds **Microsoft 365 Setup** to the apps menu
 (Super + Alt + Space). It opens the same setup in a floating terminal, so
 nobody has to type a command after the one-line install.

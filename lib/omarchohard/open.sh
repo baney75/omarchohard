@@ -19,7 +19,11 @@ oh_open() {
   fi
   if (($# == 0)); then
     [[ -n $app ]] || oh_die "usage: omarchohard open FILE|URL"
-    oh_native_launch "$app" || oh_desktop_launch "$app" || oh_launch "$app"
+    case ${OH_CFG[open_with]} in
+    native) oh_native_launch "$app" && return 0 ;;
+    desktop) oh_desktop_launch "$app" && return 0 ;;
+    esac
+    oh_launch "$app"
     return
   fi
   local target

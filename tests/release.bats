@@ -87,7 +87,7 @@ installed() { "$HOME/.local/bin/omarchohard" "$@"; }
 }
 
 @test "install.sh refuses a checksum mismatch and installs nothing" {
-  cp -r "$RB" "$BATS_TEST_TMPDIR/bad"
+  cp -R "$RB" "$BATS_TEST_TMPDIR/bad"
   printf '%064d  omarchohard.tar.gz\n' 0 >"$BATS_TEST_TMPDIR/bad/latest/download/omarchohard.tar.gz.sha256"
   OMARCHOHARD_RELEASE_BASE=file://$BATS_TEST_TMPDIR/bad run bash "$OH_REPO_ROOT/install.sh"
   [ "$status" -eq 1 ]
@@ -134,7 +134,7 @@ installed() { "$HOME/.local/bin/omarchohard" "$@"; }
 
 @test "a checksum mismatch on update refuses and changes nothing" {
   bash "$OH_REPO_ROOT/install.sh" >/dev/null 2>&1
-  cp -r "$RB" "$BATS_TEST_TMPDIR/bad"
+  cp -R "$RB" "$BATS_TEST_TMPDIR/bad"
   printf '%064d  omarchohard.tar.gz\n' 0 >"$BATS_TEST_TMPDIR/bad/download/nightly/omarchohard.tar.gz.sha256"
   config_before=$(cat "$XDG_CONFIG_HOME/omarchohard/config")
   current_before=$(readlink "$DATA/current")
@@ -172,7 +172,7 @@ installed() { "$HOME/.local/bin/omarchohard" "$@"; }
 
 @test "a channel version of .. is refused by install.sh and by update" {
   mkdir -p "$DATA/keep"
-  cp -r "$RB" "$BATS_TEST_TMPDIR/bad"
+  cp -R "$RB" "$BATS_TEST_TMPDIR/bad"
   printf '..\n' >"$BATS_TEST_TMPDIR/bad/latest/download/omarchohard.version"
   OMARCHOHARD_RELEASE_BASE=file://$BATS_TEST_TMPDIR/bad run bash "$OH_REPO_ROOT/install.sh" --no-setup
   [ "$status" -eq 1 ]
@@ -184,4 +184,49 @@ installed() { "$HOME/.local/bin/omarchohard" "$@"; }
   [ "$status" -eq 1 ]
   [[ $output == *"bad version"* ]]
   [ -d "$DATA/keep" ]
+}
+
+@test "mixed release files and broken checksums leave the working version in place" {
+  bash "$OH_REPO_ROOT/install.sh" --no-setup
+  cp -R "$RB" "$BATS_TEST_TMPDIR/bad"
+  export OMARCHOHARD_RELEASE_BASE=file://$BATS_TEST_TMPDIR/bad
+  local dir=$BATS_TEST_TMPDIR/bad/latest/download
+  printf '0.0.1\n' >"$dir/omarchohard.version"
+  run bash "$OH_REPO_ROOT/install.sh" --no-setup
+  [ "$status" = 1 ]
+  [[ $output == *"release changed"* ]]
+  [ ! -e "$DATA/releases/0.0.1" ]
+  for checksum in '' broken; do
+    printf '%s\n' "$checksum" >"$dir/omarchohard.tar.gz.sha256"
+    run bash "$OH_REPO_ROOT/install.sh" --no-setup
+    [ "$status" = 1 ]
+    [[ $output == *"checksum mismatch"* ]]
+    [ "$(installed version)" = "omarchohard $STABLE" ]
+  done
+}
+
+@test "nightly update rejects a mismatched archive, retries and returns to stable with settings" {
+  bash "$OH_REPO_ROOT/install.sh" --channel nightly --no-setup
+  installed install --apps word,teams --isolated --no-mail
+  local conf=$XDG_CONFIG_HOME/omarchohard/config
+  cp -R "$RB" "$BATS_TEST_TMPDIR/mixed"
+  export OMARCHOHARD_RELEASE_BASE=file://$BATS_TEST_TMPDIR/mixed
+  local nightly=$BATS_TEST_TMPDIR/mixed/download/nightly
+  printf '%s\n' "$NIGHTLY.1" >"$nightly/omarchohard.version"
+  run installed update
+  [ "$status" = 1 ]
+  [[ $output == *"release changed"* ]]
+  [ "$(installed version)" = "omarchohard $NIGHTLY" ]
+  grep -qx channel=nightly "$conf"
+  cp "$RB/download/nightly/omarchohard.version" "$nightly/"
+  installed update
+  installed channel stable
+  [ "$(installed version)" = "omarchohard $STABLE" ]
+  grep -qx channel=stable "$conf"
+  grep -qx profile=isolated "$conf"
+  grep -qx mail=0 "$conf"
+  [ -f "$APPS/omarchohard-word.desktop" ]
+  [ -f "$APPS/omarchohard-teams.desktop" ]
+  [ ! -f "$APPS/omarchohard-excel.desktop" ]
+  installed doctor
 }

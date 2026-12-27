@@ -4,11 +4,26 @@
 set -euo pipefail
 
 OH_SELF=$(readlink -f "${BASH_SOURCE[0]}")
-OH_ROOT=${OMARCHOHARD_ROOT:-$(dirname "$(dirname "$OH_SELF")")}
+OH_ROOT=${OMARCHOHARD_ROOT:-${OH_SELF%/*/*}}
 OH_LIB=$OH_ROOT/lib/omarchohard
 OH_SHARE=$OH_ROOT/share/omarchohard
 
-for module in common apps browser integrate open onedrive release doctor desktop native setup agent share; do
+# The normal launcher needs no installer, VM or Wine code. File and URL
+# arguments still go through the full router, as do non-web preferences.
+# shellcheck source=/dev/null
+source "$OH_LIB/common.sh"
+modules=(apps browser integrate open onedrive release doctor desktop native setup agent share)
+case ${1:-} in
+version | --version | -V | help | --help | -h) modules=() ;;
+launch) modules=(apps browser integrate) ;;
+open)
+  oh_config_load
+  if [[ $# == 3 && $2 == --app && ${OH_CFG[open_with]} == web ]]; then
+    modules=(apps browser integrate open)
+  fi
+  ;;
+esac
+for module in "${modules[@]}"; do
   # shellcheck source=/dev/null
   source "$OH_LIB/$module.sh"
 done

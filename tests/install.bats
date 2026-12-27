@@ -368,3 +368,29 @@ case " $* " in *" is-active "*) exit 3 ;; esac'
   [ -f "$scripts/Copy OneDrive link" ]
   [ ! -e "$scripts/Share with OneDrive" ]
 }
+
+@test "group file types per app and leave selected launchers in place on repeat" {
+  export REAL_MIME
+  REAL_MIME=$(command -v xdg-mime)
+  # shellcheck disable=SC2016
+  stub xdg-mime 'echo "$*" >>"$HOME/mime.calls"; exec "$REAL_MIME" "$@"'
+  oh_install_quiet
+  [ "$(grep -c '^default omarchohard-word.desktop ' "$HOME/mime.calls")" = 1 ]
+  [ "$(grep -c '^default ' "$HOME/mime.calls")" = 6 ]
+  run "$OH" install
+  [ "$status" = 0 ]
+  [[ $output != *removed* ]]
+  [ "$(grep -c '^default ' "$HOME/mime.calls")" = 6 ]
+  run "$OH" doctor
+  [ "$status" = 0 ]
+  run ! grep -q '^query default' "$HOME/mime.calls"
+}
+
+@test "doctor asks the desktop resolver about higher priority choices" {
+  oh_install_quiet
+  dummy_app viewer
+  printf '[Default Applications]\napplication/msword=viewer.desktop\n' >"$XDG_CONFIG_HOME/hyprland-mimeapps.list"
+  XDG_CURRENT_DESKTOP=Hyprland run "$OH" doctor
+  [ "$status" -eq 1 ]
+  [[ $output == *viewer.desktop* ]]
+}

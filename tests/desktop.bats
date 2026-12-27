@@ -1171,6 +1171,11 @@ esac'
   stub docker 'case "$1" in inspect) echo exited ;; esac; exit 0'
   run "$OH" desktop open excel
   [ "$status" -eq 0 ]
+  # WinApps starts detached. Wait for the stub to record the actual call.
+  for _ in $(seq 50); do
+    [ -s "$HOME/winapps.log" ] && break
+    sleep 0.1
+  done
   [ "$(cat "$HOME/winapps.log")" = excel-o365 ]
   [ ! -e "$HOME/rdp.args" ]
 }

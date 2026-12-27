@@ -21,10 +21,9 @@ oh_desktop_exec_bin() {
 # Firefox has no app-window mode, so it is never chosen.
 oh_browser_bin() {
   local choice default bin candidate
-  choice=$(oh_config_get browser)
+  choice=${OH_CFG[browser]}
   if [[ -n $choice && $choice != auto ]]; then
-    bin=$(command -v "$choice" 2>/dev/null) || oh_die "configured browser '$choice' was not found"
-    printf '%s\n' "$bin"
+    command -v "$choice" 2>/dev/null || oh_die "configured browser '$choice' was not found"
     return 0
   fi
   # xdg-settings takes about 35 ms, so the answer is cached until the user's
@@ -32,11 +31,13 @@ oh_browser_bin() {
   local cache=$OH_STATE_DIR/browser.cache list
   list=${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list
   if [[ -s $cache && ! $list -nt $cache ]]; then
-    read -r bin <"$cache"
-    [[ -x $bin ]] && printf '%s\n' "$bin" && return 0
+    read -r bin <"$cache" && [[ -f $bin && -x $bin ]] && printf '%s\n' "$bin" && return 0
   fi
   bin=$(oh_browser_resolve) || return 1
-  mkdir -p "$OH_STATE_DIR" && printf '%s\n' "$bin" >"$cache" 2>/dev/null || true
+  local tmp
+  if mkdir -p "$OH_STATE_DIR" && tmp=$(mktemp "$cache.XXXXXX"); then
+    printf '%s\n' "$bin" >"$tmp" && mv -f "$tmp" "$cache" || rm -f "$tmp"
+  fi
   printf '%s\n' "$bin"
 }
 
@@ -52,12 +53,6 @@ oh_browser_resolve() {
   return 1
 }
 
-oh_browser_profile_args() {
-  if [[ $(oh_config_get profile) == isolated ]]; then
-    printf '%s\n' "--user-data-dir=$OH_DATA_DIR/browser" "--profile-directory=$OH_PROFILE_NAME"
-  fi
-}
-
 # Window class Chromium gives an --app window: chrome-<host>__<path>-<profile>.
 oh_window_class_regex() {
   local url=$1 host path re
@@ -66,16 +61,19 @@ oh_window_class_regex() {
   host=${host%%/*}
   [[ $path == "$host" ]] && path=''
   re="${host//./\\.}__${path//\//_}"
-  if [[ $(oh_config_get profile) == isolated ]]; then
+  if [[ ${OH_CFG[profile]} == isolated ]]; then
     re+="-$OH_PROFILE_NAME"
   fi
-  printf '(^|-)%s' "$re"
+  printf -v "$2" '(^|-)%s' "$re"
 }
 
 oh_focus_existing() {
   local re=$1 address
   oh_have hyprctl && oh_have jq || return 1
-  address=$(hyprctl clients -j 2>/dev/null | jq -r --arg re "$re" 'first(.[] | select(.class | test($re))) | .address' 2>/dev/null) || return 1
+  local clients
+  clients=$(hyprctl clients -j 2>/dev/null) || return 1
+  [[ -n $clients && $clients != '[]' ]] || return 1
+  address=$(jq -r --arg re "$re" 'first(.[] | select(.class | test($re))) | .address' <<<"$clients" 2>/dev/null) || return 1
   oh_focus_address "$address"
 }
 
@@ -97,13 +95,17 @@ oh_focus_address() {
 
 # Open URL in an app window. With focus=1, raise an existing window instead.
 oh_app_window() {
-  local url=$1 focus=${2:-0} bin
+  local url=$1 focus=${2:-0} bin pattern
   local -a args
   bin=$(oh_browser_bin) || oh_die "no Chromium-based browser found. Install one: omarchy pkg add chromium"
-  if ((focus)) && oh_focus_existing "$(oh_window_class_regex "$url")"; then
-    return 0
+  if ((focus)); then
+    oh_window_class_regex "$url" pattern
+    oh_focus_existing "$pattern" && return 0
   fi
-  mapfile -t args < <(oh_browser_profile_args)
+  args=()
+  if [[ ${OH_CFG[profile]} == isolated ]]; then
+    args+=("--user-data-dir=$OH_DATA_DIR/browser" "--profile-directory=$OH_PROFILE_NAME")
+  fi
   # Test-only hook: extra browser flags, split on spaces (the container tests
   # pass --no-sandbox here). Not a supported setting.
   if [[ -n ${OMARCHOHARD_BROWSER_FLAGS:-} ]]; then
@@ -160,7 +162,7 @@ oh_prewarm() {
   local action=${1:-status} bin
   case $action in
   on)
-    [[ $(oh_config_get profile) == isolated ]] ||
+    [[ ${OH_CFG[profile]} == isolated ]] ||
       oh_die "prewarm needs the isolated profile (omarchohard install --isolated). Your default browser profile is warm whenever the browser is open."
     bin=$(oh_browser_bin) || oh_die "no Chromium-based browser found"
     oh_require_line "$bin" "the browser path"

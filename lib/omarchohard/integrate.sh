@@ -20,8 +20,15 @@ oh_bin_path() {
 }
 
 oh_manifest_add() {
-  mkdir -p "$OH_STATE_DIR"
-  grep -qxF -- "$1" "$OH_MANIFEST" 2>/dev/null || printf '%s\n' "$1" >>"$OH_MANIFEST"
+  local entry
+  if [[ -f $OH_MANIFEST ]]; then
+    while IFS= read -r entry; do
+      [[ $entry != "$1" ]] || return 0
+    done <"$OH_MANIFEST"
+  else
+    mkdir -p "$OH_STATE_DIR"
+  fi
+  printf '%s\n' "$1" >>"$OH_MANIFEST"
 }
 
 # The app's own icon is plain "omarchohard"; each Office app's is "omarchohard-<id>".
@@ -29,29 +36,24 @@ oh_icon_install() {
   local id=$1 name=omarchohard-$1 dest
   [[ $id == omarchohard ]] && name=omarchohard
   dest=$OH_ICON_DIR/scalable/apps/$name.svg
-  mkdir -p "${dest%/*}"
+  [[ -d ${dest%/*} ]] || mkdir -p "${dest%/*}"
   cp "$OH_SHARE/icons/$id.svg" "$dest"
   oh_manifest_add "$dest"
 }
 
 oh_desktop_entry_write() {
-  local id=$1 bin=$2 file name schemes mime_line='' scheme wmclass
-  local -a mimes
-  file=$OH_APPS_DIR/$(oh_app_desktop_id "$id")
+  local id=$1 bin=$2 file name mime_line='' wmclass
+  shift 2
+  file=$OH_APPS_DIR/omarchohard-$id.desktop
   name=$(oh_app_name "$id")
-  mapfile -t mimes < <(oh_app_file_mimes "$id")
-  schemes=$(oh_app_schemes "$id")
-  ((${#mimes[@]})) && mime_line+=$(printf '%s;' "${mimes[@]}")
-  for scheme in ${schemes//;/ }; do
-    # With mail=0 Outlook does not offer itself for mailto at all.
-    [[ $scheme == mailto && $(oh_config_get mail) == 0 ]] && continue
-    mime_line+="x-scheme-handler/$scheme;"
-  done
-  wmclass=$(oh_window_class_regex "$(oh_app_url "$id")")
+  if (($#)); then
+    printf -v mime_line '%s;' "$@"
+  fi
+  oh_window_class_regex "$(oh_app_url "$id")" wmclass
   wmclass=chrome-${wmclass#'(^|-)'}
   wmclass=${wmclass//\\/}
-  [[ $(oh_config_get profile) == isolated ]] || wmclass+=-Default
-  mkdir -p "$OH_APPS_DIR"
+  [[ ${OH_CFG[profile]} == isolated ]] || wmclass+=-Default
+  [[ -d $OH_APPS_DIR ]] || mkdir -p "$OH_APPS_DIR"
   {
     printf '[Desktop Entry]\n'
     printf 'Version=1.0\nType=Application\n'
@@ -70,31 +72,41 @@ oh_desktop_entry_write() {
   oh_manifest_add "$file"
 }
 
-# Remember the handler a MIME type had before we took it, once.
-oh_mime_backup() {
-  local mime=$1 previous
-  mkdir -p "$OH_STATE_DIR"
-  awk -F'\t' -v m="$mime" '$1 == m { found = 1 } END { exit !found }' "$OH_MIME_BACKUP" 2>/dev/null && return 0
-  # Only the user's own explicit choice is saved. A system default stays a
-  # system default, so restoring it means removing our line, not pinning it.
-  previous=$(oh_mimeapps_user_default "$mime")
-  [[ $previous == omarchohard-* ]] && previous=''
-  printf '%s\t%s\n' "$mime" "$previous" >>"$OH_MIME_BACKUP"
+# Snapshot explicit defaults once. Only query keys from the app registry.
+oh_mime_defaults() {
+  local list line section='' key
+  list=$(oh_mimeapps_file)
+  [[ -f $list ]] || return 0
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line == '['* ]]; then
+      section=$line
+    elif [[ $section == '[Default Applications]' && $line == ?*=* ]]; then
+      key=${line%%=*}
+      [[ -v defaults[$key] ]] || defaults[$key]=${line#*=}
+    fi
+  done <"$list"
 }
 
+# xdg-mime accepts one desktop id followed by all its types. Record the
+# original choices before asking it to write anything.
 oh_mime_claim() {
-  local id=$1 desktop mime
-  desktop=$(oh_app_desktop_id "$id")
+  local desktop=omarchohard-$1.desktop mime previous
+  local -a pending=()
   shift
   for mime in "$@"; do
     [[ -n $mime ]] || continue
-    # The refresh after an update takes only types never taken before: one
-    # with a saved line was ours once, and whoever has it now is the user's
-    # choice.
-    [[ -n ${OH_NEW_TYPES_ONLY:-} ]] && awk -F'\t' -v m="$mime" '$1 == m { found = 1 } END { exit !found }' "$OH_MIME_BACKUP" 2>/dev/null && continue
-    oh_mime_backup "$mime"
-    xdg-mime default "$desktop" "$mime"
+    if [[ -v saved[$mime] ]]; then
+      [[ -z ${OH_NEW_TYPES_ONLY:-} ]] || continue
+      [[ ${defaults[$mime]:-} != "$desktop" ]] || continue
+    else
+      previous=${defaults[$mime]:-}
+      previous=${previous%%;*}
+      [[ $previous == omarchohard-* ]] && previous=''
+      printf '%s\t%s\n' "$mime" "$previous" >>"$OH_MIME_BACKUP"
+    fi
+    pending+=("$mime")
   done
+  ((${#pending[@]} == 0)) || xdg-mime default "$desktop" "${pending[@]}"
 }
 
 oh_mimeapps_file() { printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"; }
@@ -167,7 +179,7 @@ oh_mime_release() {
 # Take an app off this machine: launcher, icon and file types.
 oh_app_uninstall() {
   local id=$1 file icon
-  file=$OH_APPS_DIR/$(oh_app_desktop_id "$id")
+  file=$OH_APPS_DIR/omarchohard-$id.desktop
   icon=$OH_ICON_DIR/scalable/apps/omarchohard-$id.svg
   [[ -e $file || -e $icon ]] || return 0
   rm -f -- "$file" "$icon"
@@ -277,20 +289,30 @@ oh_install() {
   for id in $(oh_app_ids); do
     oh_app_enabled "$id" || oh_app_uninstall "$id"
   done
+  local -A defaults=() saved=()
+  oh_mime_defaults
+  if [[ -f $OH_MIME_BACKUP ]]; then
+    while IFS=$'\t' read -r mime _; do
+      [[ -z $mime ]] || saved[$mime]=1
+    done <"$OH_MIME_BACKUP"
+  fi
   for id in $(oh_enabled_apps); do
     oh_icon_install "$id"
-    oh_desktop_entry_write "$id" "$bin"
     schemes=$(oh_app_schemes "$id")
     mapfile -t claim < <(oh_app_file_mimes "$id")
     all=() drop=()
     [[ -n $(oh_app_mimes "$id") ]] && IFS=';' read -r -a all <<<"$(oh_app_mimes "$id")"
     for mime in "${all[@]}"; do
-      [[ " ${claim[*]} " == *" $mime "* ]] || drop+=("$mime")
+      [[ " ${claim[*]} " != *" $mime "* ]] || continue
+      if [[ -v saved[$mime] || ${defaults[$mime]:-} == omarchohard-$id.desktop ]]; then
+        drop+=("$mime")
+      fi
     done
     for scheme in ${schemes//;/ }; do
       [[ $scheme == mailto && $mail == 0 ]] && continue
       claim+=("x-scheme-handler/$scheme")
     done
+    oh_desktop_entry_write "$id" "$bin" "${claim[@]}"
     ((${#claim[@]})) && oh_mime_claim "$id" "${claim[@]}"
     # Formats the config `files` no longer names go back to their old handler.
     ((${#drop[@]})) && oh_mime_release_types "$(oh_app_desktop_id "$id")" "${drop[@]}"
@@ -319,7 +341,7 @@ oh_install() {
 # a failed step stops it before the stamp is written.
 oh_install_refresh() {
   [[ -f $OH_APPS_DIR/omarchohard-setup.desktop ]] || return 0
-  [[ $(cat -- "$OH_INSTALL_STAMP" 2>/dev/null) == "$(oh_version)" ]] && return 0
+  [[ -r $OH_INSTALL_STAMP && $(<"$OH_INSTALL_STAMP") == "$OH_VERSION" ]] && return 0
   OH_NEW_TYPES_ONLY=1 "$OH_SELF" install >/dev/null 2>&1 || oh_warn "re-applying launchers after the update failed; run: omarchohard install"
 }
 

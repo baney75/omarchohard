@@ -37,7 +37,13 @@ oh_doctor_app() {
     oh_doc fail "$name launcher" "$(desktop-file-validate "$file" 2>&1 | head -n1)"
     return
   fi
-  exec_bin=$(oh_desktop_exec_program "$(sed -n 's/^Exec=//p' "$file" | head -n1)")
+  local line
+  exec_bin=''
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line == Exec=* ]] || continue
+    exec_bin=$(oh_desktop_exec_program "${line#Exec=}")
+    break
+  done <"$file"
   if [[ ! -x $exec_bin ]]; then
     oh_doc fail "$name launcher" "Exec points at $exec_bin, which is not executable"
     return
@@ -49,11 +55,16 @@ oh_doctor_app() {
 
   local -a want=()
   mapfile -t want < <(oh_app_file_mimes "$id")
-  for scheme in $(oh_app_schemes "$id" | tr ';' ' '); do
+  local schemes
+  schemes=$(oh_app_schemes "$id")
+  for scheme in ${schemes//;/ }; do
     [[ $scheme == mailto && $(oh_config_get mail) == 0 ]] && continue
     want+=("x-scheme-handler/$scheme")
   done
   for mime in "${want[@]}"; do
+    # On Hyprland the generic resolver checks the user list first. Only
+    # take the shortcut for an exact single id with a validated launcher.
+    [[ ${defaults[$mime]:-} == "$desktop" ]] && continue
     current=$(xdg-mime query default "$mime" 2>/dev/null || true)
     if [[ $current != "$desktop" ]]; then
       oh_doc fail "$name handler" "$mime opens with '${current:-nothing}', not $desktop"
@@ -83,6 +94,16 @@ oh_doctor() {
   oh_have hyprctl && oh_doc ok "Hyprland" "launch-or-focus enabled" || oh_doc warn "Hyprland" "not found; apps open but cannot focus an existing window"
   oh_channel_valid "$(oh_config_get channel)" && oh_doc ok "channel" "$(oh_config_get channel), $(oh_version)" ||
     oh_doc fail "channel" "unknown channel '$(oh_config_get channel)'"
+
+  local -A defaults=()
+  local config=${XDG_CONFIG_HOME:-$HOME/.config}
+  case ${XDG_CURRENT_DESKTOP:-} in
+  '' | Hyprland | hyprland)
+    if [[ ! -e $config/hyprland-mimeapps.list ]] && oh_have xdg-mime; then
+      oh_mime_defaults
+    fi
+    ;;
+  esac
 
   # Apps, launchers, icons, handlers.
   for id in $(oh_enabled_apps); do
