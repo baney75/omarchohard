@@ -12,7 +12,7 @@ omarchohard login canvas
 omarchohard launch canvas
 ```
 
-Use `moodle` or `blackboard` in place of `canvas` if needed. Check the address before you sign in. Keep temporary login links out of your configuration. If your school requires a managed device, use one it approves. [Respondus LockDown Browser](https://support.respondus.com/hc/en-us/articles/4409607170459-What-are-the-computer-requirements-for-installations-of-Respondus-LockDown-Browser) does not list Linux. Arrange a supported device or a campus lab before exam day.
+Use `moodle` or `blackboard` in place of `canvas` if needed. Check the address before you sign in. Keep temporary login links out of your configuration. If your school requires a managed device, use one it approves. See [exam device requirements](#respondus-lockdown-browser) before a proctored test.
 
 ## Researchers
 
@@ -47,6 +47,45 @@ omarchohard launch slack
 ```
 
 Replace the example with your company's permanent sign-in page. Finish MFA in the browser. Use the same browser profile for each app that shares your work login. Separate profiles keep separate sessions. A company can still require a specific browser or device. Check [Teams for Web browser support](https://learn.microsoft.com/en-us/microsoftteams/teams-client-web) before an important call.
+
+## Respondus LockDown Browser
+
+Run `omarchohard ready respondus` when a syllabus requires LockDown Browser. It returns 1 on Omarchy and explains the device requirement. It opens nothing. This check is separate from the general meeting and research checks.
+
+[Respondus lists supported operating systems](https://support.respondus.com/hc/en-us/articles/4409607170459-What-are-the-computer-requirements-for-installations-of-Respondus-LockDown-Browser) and [rules out virtual machines](https://support.respondus.com/hc/en-us/articles/4409604116123-I-receive-a-warning-The-browser-cant-be-used-in-virtual-machine-software-such-as-Virtual-PC-VMWare-and-Parallels). Neither Linux nor Omarchohard's Windows VM is a supported route. Confirm which devices your institution allows, reserve a campus lab or loaner and take the practice exam on that device.
+
+Save your testing center's permanent support page if it has one. Use the support site, never a private exam link.
+
+```sh
+omarchohard portal exams https://testing.example.edu/
+omarchohard launch exams
+```
+
+## Company software
+
+Ask IT which route it supports for each application. An internal web tool, a published Windows application and a managed laptop have different requirements.
+
+**Internal web tools.** Connect to the required company network first. Replace each example with an official home page. Use `org_` followed by 1 to 24 lowercase letters. Each app gets its own launcher and uses your selected browser profile. Your organization controls SSO, MFA and device compliance.
+
+```sh
+omarchohard portal org_payroll https://pay.example.org/
+omarchohard portal org_inventory https://stock.example.org/sso
+omarchohard login org_payroll
+omarchohard launch org_inventory
+omarchohard remove org_inventory
+```
+
+Removing a launcher keeps its local address for `omarchohard add org_inventory`. Repeating the portal command changes the address. Choose a short name you are comfortable seeing in the launcher. Addresses are stored locally in configuration and desktop entries. Never paste a private launch ticket, token or callback. If your app needs a deep link, save the main portal and select the app after signing in.
+
+**Published applications.** If IT assigned you a desktop or application, use its approved web client. For [Windows App](https://learn.microsoft.com/en-us/windows-app/get-started-connect-devices-desktops-apps?pivots=azure-virtual-desktop&tabs=web-avd), the first example uses Microsoft's commercial cloud. For [Citrix Workspace for HTML5](https://docs.citrix.com/us/en/citrix-workspace-app-for-html5/citrix-workspace-app-for-html5.html), replace the second example with your organization's store. Browser access must be enabled by the administrator.
+
+```sh
+omarchohard portal org_windows https://windows.cloud.microsoft/
+omarchohard portal org_citrix https://access.example.org/Citrix/StoreWeb/
+omarchohard login org_citrix
+```
+
+**Local Windows software.** If IT permits a personal Windows VM and you have already configured desktop Office, `omarchohard desktop run "$HOME/Downloads/ApprovedInstaller.msi"` opens a trusted installer in that VM. Run `omarchohard desktop apps` afterward to rescan supported WinApps entries. Drivers, device certificates, security agents and hardware keys can require a managed machine. Use the company device when policy or the software requires it.
 
 ## Reading the results
 
