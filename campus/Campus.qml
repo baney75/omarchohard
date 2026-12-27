@@ -30,7 +30,8 @@ Item {
     function toggle() {
         if (bar?.sessionLocked) return
         popup.visible = !popup.visible
-        if (popup.visible) {
+        // Keep the current rows available if the user returns during a slow launch.
+        if (popup.visible && !proc.running) {
             rows = []
             snapshot = null
             note = "Loading apps..."
