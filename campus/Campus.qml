@@ -22,37 +22,68 @@ Item {
     implicitWidth: vertical ? bar.barSize : badge.width + 16
     implicitHeight: bar?.barSize ?? 34
 
-    function run(args) {
-        if (proc.running) return
-        proc.command = ["/usr/bin/python3", "-I", "-B", helper].concat(args)
-        proc.running = true
+    property int generation: 0
+    property bool refreshPending: false
+    property string launchError: ""
+    function run(process, args) {
+        process.command = ["/usr/bin/python3", "-I", "-B", helper].concat(args)
+        process.running = true
+    }
+    function refresh() {
+        refreshPending = storage.running
+        if (!refreshPending && popup.visible) run(storage, ["menu"])
     }
     function toggle() {
         if (bar?.sessionLocked) return
         popup.visible = !popup.visible
-        // Keep the current rows available if the user returns during a slow launch.
-        if (popup.visible && !proc.running) {
-            rows = []
+        if (popup.visible) {
+            generation++
+            launchError = ""
             snapshot = null
-            note = "Loading apps..."
-            run(["view"])
+            note = "Loading pins..."
+            refresh()
         }
     }
-
+    Timer {
+        interval: 2500
+        running: storage.running
+        onTriggered: {
+            root.snapshot = null
+            root.note = "Pins unavailable. Reconnect your home folder and reopen."
+            storage.running = false
+        }
+    }
     Process {
-        id: proc
+        id: storage
         stdout: SplitParser {
             onRead: data => {
+                if (root.refreshPending) return
                 const reply = JSON.parse(data)
                 root.note = reply.message
-                if (reply.rows) {
-                    root.rows = reply.rows
-                    root.snapshot = reply.snapshot
-                } else if (reply.opened && !reply.message) popup.visible = false
+                if (reply.snapshot !== null || !root.rows.length) root.rows = reply.rows
+                root.snapshot = reply.snapshot
             }
         }
         onExited: code => {
-            if (code !== 0) root.note = "Campus unavailable. Check Python 3 and reopen."
+            if (code !== 0 && !root.note.startsWith("Pins unavailable")) {
+                root.snapshot = null
+                root.note = "Check your home folder and reopen Campus."
+            }
+            if (root.refreshPending) Qt.callLater(root.refresh)
+        }
+    }
+    Process {
+        id: launcher
+        property int started
+        stdout: SplitParser {
+            onRead: data => {
+                const reply = JSON.parse(data)
+                root.launchError = reply.message
+                if (!reply.message && launcher.started === root.generation) popup.visible = false
+            }
+        }
+        onExited: code => {
+            if (code !== 0) root.launchError = "Could not launch. Check Python 3 and retry."
         }
     }
     Row {
@@ -110,7 +141,7 @@ Item {
                             onClicked: popup.visible = false }
                     }
                     Text {
-                        text: root.note || "Pin apps to keep them at the top."
+                        text: root.launchError || root.note || "Pin apps to keep them at the top."
                         width: parent.width
                         wrapMode: Text.WordWrap
                         font.pixelSize: 13
@@ -132,7 +163,7 @@ Item {
                                 anchors.left: parent.left
                                 anchors.right: star.left
                                 height: parent.height
-                                enabled: !proc.running
+                                enabled: !launcher.running
                                 background: Item {}
                                 contentItem: Row {
                                     leftPadding: 5
@@ -154,7 +185,11 @@ Item {
                                     }
                                 }
                                 Accessible.name: row.modelData.name
-                                onClicked: root.run(["open", row.modelData.key])
+                                onClicked: {
+                                    root.launchError = ""
+                                    launcher.started = root.generation
+                                    root.run(launcher, ["open", row.modelData.key])
+                                }
                             }
                             Button {
                                 id: star
@@ -163,7 +198,7 @@ Item {
                                 height: parent.height
                                 width: 66
                                 background: Item {}
-                                enabled: root.snapshot !== null && !proc.running
+                                enabled: root.snapshot !== null && !storage.running
                                 contentItem: Text {
                                     text: row.modelData.pinned ? "Unpin" : "Pin"
                                     color: Qt.alpha(root.ink, .8)
@@ -172,7 +207,10 @@ Item {
                                     verticalAlignment: Text.AlignVCenter
                                 }
                                 Accessible.name: contentItem.text + " " + row.modelData.name
-                                onClicked: root.run(["pin", row.modelData.key, root.snapshot])
+                                onClicked: {
+                                    root.launchError = ""
+                                    root.run(storage, ["pin", row.modelData.key, root.snapshot])
+                                }
                             }
                         }
                     }

@@ -62,45 +62,73 @@ def update(folder, key, expected):
         else:
             pins.append(key)
         name = ".pins-" + secrets.token_hex(12)
-        with os.fdopen(os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=folder), "w") as out:
-            try:
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=folder)
+        try:
+            with os.fdopen(fd, "w") as out:
                 json.dump(pins, out)
                 out.flush()
                 os.fsync(out)
-                os.replace(name, FILE, src_dir_fd=folder, dst_dir_fd=folder)
-            except OSError:
-                os.unlink(name, dir_fd=folder)
-                raise
+            os.replace(name, FILE, src_dir_fd=folder, dst_dir_fd=folder)
+        except OSError:
+            os.unlink(name, dir_fd=folder)
+            raise
         return pins, ""
+
+
+def open_config(config):
+    if not config.is_absolute() or ".." in config.parts or len(config.parts) < 2:
+        raise ValueError()
+    # Walk pinned directories. A symlink in an intermediate component must
+    # never redirect a read or a write. Allow system-owned sticky /tmp.
+    flags = os.O_DIRECTORY | SAFE | os.O_PATH
+    fd = os.open("/", flags)
+    try:
+        for part in config.parts[1:]:
+            child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+            info = os.fstat(fd)
+            if info.st_uid not in (0, os.geteuid()):
+                raise ValueError()
+            if info.st_mode & 0o022 and not (info.st_uid == 0 and info.st_mode & stat.S_ISVTX):
+                raise ValueError()
+        return check(fd, True)
+    except BaseException:
+        os.close(fd)
+        raise
 
 
 def load(args):
     config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    if not config.is_absolute():
+    editing = len(args) == 3 and args[0] == "pin" and args[1] in APPS
+    if not editing and args != ["view"]:
         raise ValueError()
-    root = config / "omarchohard"
-    if config.is_symlink():
-        raise ValueError()
-    if args == ["view"]:
+    parent = open_config(config)
+    try:
+        if editing:
+            try:
+                os.mkdir("omarchohard", 0o700, dir_fd=parent)
+            except FileExistsError:
+                pass
         try:
-            root.lstat()
+            folder = os.open("omarchohard", os.O_DIRECTORY | SAFE, dir_fd=parent)
         except FileNotFoundError:
+            if editing:
+                raise
             return DEFAULT, ""
-    if len(args) == 3 and args[0] == "pin" and args[1] in APPS:
-        root.mkdir(mode=0o700, exist_ok=True)
-    folder = os.open(root, os.O_DIRECTORY | SAFE)
+    finally:
+        os.close(parent)
     try:
         check(folder, True)
-        if args == ["view"]:
-            return read(folder), ""
-        if len(args) == 3 and args[0] == "pin" and args[1] in APPS:
+        if editing:
             return update(folder, args[1], args[2])
-        raise ValueError()
+        return read(folder), ""
     finally:
         os.close(folder)
 
 
 def launch(key):
+    setup = "In Nightly, run omarchohard portal school with your school HTTPS address."
     app = shutil.which("omarchohard")
     url = APPS[key][1]
     if app:
@@ -113,25 +141,43 @@ def launch(key):
     elif url:
         cmd = ["xdg-open", url]
     else:
-        return "Set up the school portal in Omarchohard first."
+        return setup
     try:
-        result = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=12)
-        if not result.returncode:
+        if app:
+            result = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, timeout=12)
+            return "" if result.returncode == 0 else (setup if key == "school" else
+                "Could not open " + APPS[key][0] + ". Check your browser and retry.")
+        # xdg-open may exec a foreground browser. Only observe immediate
+        # errors. The browser belongs to the user, even if the menu closes.
+        child = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+        if child.wait(timeout=2) == 0:
             return ""
-    except (OSError, subprocess.TimeoutExpired):
+    except subprocess.TimeoutExpired:
+        if not app:
+            return ""
+    except OSError:
         pass
     if key == "school":
-        return "Check your school portal in Omarchohard and retry."
+        return setup
     return "Could not open " + APPS[key][0] + ". Check your browser and retry."
 
 
 def main(args):
     if len(args) == 2 and args[0] == "open" and args[1] in APPS:
         return {"opened": args[1], "message": launch(args[1])}
+    if args == ["menu"]:
+        print(json.dumps(menu(None, "Loading pins...")), flush=True)
+        args = ["view"]
     try:
         pins, message = load(args)
     except (OSError, ValueError, RecursionError):
         pins, message = None, "Pins unavailable. Check your home folder and reopen Campus."
+    return menu(pins, message)
+
+
+def menu(pins, message):
     order = pins if pins is not None else DEFAULT
     rows = [{"key": k, "name": APPS[k][0], "pinned": k in order} for k in order + [i for i in APPS if i not in order]]
     return {"rows": rows, "snapshot": None if pins is None else ",".join(pins), "message": message}
