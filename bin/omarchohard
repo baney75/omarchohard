@@ -8,8 +8,8 @@ OH_ROOT=${OMARCHOHARD_ROOT:-${OH_SELF%/*/*}}
 OH_LIB=$OH_ROOT/lib/omarchohard
 OH_SHARE=$OH_ROOT/share/omarchohard
 
-# The normal launcher needs no installer, VM or Wine code. File and URL
-# arguments still go through the full router, as do non-web preferences.
+# A web shortcut needs neither a Windows backend nor the installer.
+# Local files and mixed selections still load the full router.
 # shellcheck source=/dev/null
 source "$OH_LIB/common.sh"
 modules=(apps browser workspace integrate open onedrive release doctor desktop native setup agent share)
@@ -17,12 +17,27 @@ case ${1:-} in
 ready) modules=(ready) ;;
 version | --version | -V | help | --help | -h) modules=() ;;
 launch)
+  # Let GTK resolve desktop IDs, including Flatpaks. Never parse or shell-run Exec.
+  if [[ ${2:-} == --installed ]]; then
+    id=${3:-}
+    id=${id%.desktop}
+    if [[ $# != 3 || ! $id =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.+-]*$ || $id == *.desktop || $id == *. || $id == *..* ]]; then
+      oh_die "usage: omarchohard launch --installed DESKTOP_ID"
+    fi
+    oh_have gtk-launch || oh_die "gtk-launch is missing. Install gtk3 or use your system launcher."
+    oh_run gtk-launch -- "$id.desktop" || oh_die "Could not open $id.desktop. Check the installed desktop ID in your application menu."
+    exit 0
+  fi
   modules=(apps browser integrate)
   (($# < 3)) || modules+=(open workspace)
   ;;
 open)
   oh_config_load
-  if [[ $# == 3 && $2 == --app && ${OH_CFG[open_with]} == web ]]; then
+  # Pinned websites use open URL, including after a rollback. No file, VM
+  # or Wine handler can run for a single HTTPS link.
+  if [[ $# == 2 && $2 == https://* ]]; then
+    modules=(browser integrate open workspace)
+  elif [[ $# == 3 && $2 == --app && ${OH_CFG[open_with]} == web ]]; then
     modules=(apps browser integrate open)
   fi
   ;;
@@ -58,6 +73,8 @@ Everyday
   new doc|sheet|slides   Create a Google document, spreadsheet or presentation
   launch APP [URL]       Open or focus an app (word, excel, powerpoint,
                          outlook, onenote, teams, onedrive, m365)
+  launch turbotax        Open TurboTax Online (US). See apps for more.
+  launch --installed ID  Run any installed desktop entry by ID
   open FILE|URL          Open a document in the right app
   doctor [--json]        Check every launcher, handler and service
   ready [meetings|research|all]  Check screen sharing or local citation tools
