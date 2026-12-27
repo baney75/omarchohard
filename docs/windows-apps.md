@@ -17,7 +17,8 @@ libadwaita. Select the file, check the launcher name and choose how to open it.
 * **Installer** saves a private copy of a standalone EXE or MSI in the app
   folder. If setup needs neighboring files, use the terminal instructions
   below to run it in its original directory. Wait for every installer window
-  to finish, then select the installed program and add it to your launcher.
+  to finish. Click **Installation finished**, select the installed program
+  and add it to your launcher.
   Installers control the appearance and behavior of their own windows.
 
 Closing during preparation stops the next step. Once the installer is running,

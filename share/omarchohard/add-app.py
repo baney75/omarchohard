@@ -68,7 +68,7 @@ class Setup(Adw.ApplicationWindow):
     def __init__(self, app, cli, document_app=None):
         super().__init__(application=app, title="Omarchohard", default_width=450)
         self.cli, self.document_app = cli, document_app
-        self.busy = self.closed = self.installed = False
+        self.busy = self.closed = self.installed = self.awaiting_finish = False
         self.path = self.retry = None
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.connect("close-request", self.closing)
@@ -133,6 +133,8 @@ class Setup(Adw.ApplicationWindow):
         self.button.set_sensitive(bool(self.path))
 
     def browse(self, *_):
+        if self.awaiting_finish or self.busy:
+            return
         if self.document_app:
             choose(self, self.selected)
         elif self.installed:
@@ -145,7 +147,7 @@ class Setup(Adw.ApplicationWindow):
         self.status.set_label(text)
 
     def selected(self, filename):
-        if filename is None:
+        if filename is None or self.awaiting_finish or self.busy:
             return
         try:
             if not os.path.isabs(filename):
@@ -185,6 +187,23 @@ class Setup(Adw.ApplicationWindow):
             action, self.retry = self.retry, None
             self.heading.set_label("Add a Windows app")
             self.launch(action)
+            return
+        if self.awaiting_finish:
+            self.awaiting_finish = False
+            self.installed = True
+            self.heading.set_label("Add the installed app")
+            self.group.show()
+            self.group.set_sensitive(True)
+            self.name.set_sensitive(False)
+            self.mode.hide()
+            self.mode.set_selected(0)
+            self.file.set_title("Choose the installed EXE…")
+            self.file.set_subtitle("Browse the app’s Windows drive")
+            self.file.set_tooltip_text(None)
+            self.status.set_label("Select the program you want to open from the launcher.")
+            self.button.set_label("Add to launcher")
+            self.button.set_sensitive(False)
+            self.file.grab_focus()
             return
         if self.installed and not self.path:
             self.browse()
@@ -273,17 +292,13 @@ class Setup(Adw.ApplicationWindow):
                     self.heading.set_label("Ready to open")
                     self.finish(f"Find {self.key} in your app launcher.")
                 elif next_step == "setup-done":
-                    self.installed, self.path = True, None
+                    # A bootstrapper can exit before its child dialogs finish.
+                    self.awaiting_finish, self.path = True, None
                     self.heading.set_label("Finish installation")
-                    self.group.set_sensitive(True)
-                    self.name.set_sensitive(False)
-                    self.mode.hide()
-                    self.mode.set_selected(0)
-                    self.file.set_title("Choose the installed EXE…")
-                    self.file.set_subtitle("Browse the app’s Windows drive")
-                    self.file.set_tooltip_text(None)
-                    self.status.set_label("Wait for all setup windows to finish, then choose the installed program.")
-                    self.button.set_label("Choose program…")
+                    self.group.hide()
+                    self.status.set_label("Complete every step in the installer. When its windows have closed, "
+                                          "continue here to choose your app.")
+                    self.button.set_label("Installation finished")
                     self.button.set_sensitive(True)
                     self.button.show()
                 else:
