@@ -28,7 +28,8 @@ Open a blank Writer document. Use the Zotero toolbar to insert a citation, then 
 ## Instructors
 
 ```sh
-omarchohard add classroom slides forms meet zoom
+omarchohard add teacher
+omarchohard exam forms
 omarchohard new slides
 omarchohard ready meetings
 ```
@@ -48,11 +49,30 @@ omarchohard launch slack
 
 Replace the example with your company's permanent sign-in page. Finish MFA in the browser. Use the same browser profile for each app that shares your work login. Separate profiles keep separate sessions. A company can still require a specific browser or device. Check [Teams for Web browser support](https://learn.microsoft.com/en-us/microsoftteams/teams-client-web) before an important call.
 
+## Exam preparation
+
+Run `omarchohard exam` and use the arrow keys or type the number shown. Choose **Back** to leave. Use `omarchohard exam guide` for a quick checklist with no prompts. Neither opens a course until you choose one.
+
+On a personal laptop, you can use a single tool without installing a bundle or enrolling the device. If the instructor allows a standard browser, open the course home with `omarchohard exam canvas`, `moodle`, `blackboard`, `school` or `classroom`. Check the address in the browser before signing in. The school controls redirects, sign-in and exam requirements. Opening a home page does not verify eligibility.
+
+For practice, testing support and loaner reservations, substitute the permanent HTTPS home pages your school provides. These commands also create launcher shortcuts. Never save an attempt link, reservation token or sign-in callback.
+
+```sh
+omarchohard portal practice https://practice.example.edu/
+omarchohard portal exams https://testing.example.edu/
+omarchohard portal loaners https://loaners.example.edu/
+omarchohard exam practice
+```
+
+**Teachers** can open Forms with `omarchohard exam forms` for ordinary quizzes or use their course site. For a restricted assessment, publish the required software, a practice assessment and a supported lab or loaner option ahead of time. Check accommodations with the testing office.
+
+**Older laptops** can start with `omarchohard add classroom` alone. The teacher set adds eight shortcuts and starts no background service. If you already had Drive and Docs, undo the six other additions with `omarchohard remove sheets slides calendar meet forms classroom`.
+
 ## Respondus LockDown Browser
 
 Run `omarchohard ready respondus` when a syllabus requires LockDown Browser. It returns 1 on Omarchy and explains the device requirement. It opens nothing. This check is separate from the general meeting and research checks.
 
-[Respondus lists supported operating systems](https://support.respondus.com/hc/en-us/articles/4409607170459-What-are-the-computer-requirements-for-installations-of-Respondus-LockDown-Browser) and [rules out virtual machines](https://support.respondus.com/hc/en-us/articles/4409604116123-I-receive-a-warning-The-browser-cant-be-used-in-virtual-machine-software-such-as-Virtual-PC-VMWare-and-Parallels). Neither Linux nor Omarchohard's Windows VM is a supported route. Confirm which devices your institution allows, reserve a campus lab or loaner and take the practice exam on that device.
+[Respondus lists supported operating systems](https://support.respondus.com/hc/en-us/articles/4409607170459-What-are-the-computer-requirements-for-installations-of-Respondus-LockDown-Browser) and [rules out virtual machines](https://support.respondus.com/hc/en-us/articles/4409604116123-I-receive-a-warning-The-browser-cant-be-used-in-virtual-machine-software-such-as-Virtual-PC-VMWare-and-Parallels). Linux, Wine and virtual machines are unsupported. If the laptop already dual boots, ask whether the installed physical Windows system qualifies. Use only an approved device and follow your school's instructions. Confirm which devices your institution allows, reserve a campus lab or loaner and take the practice exam on that device.
 
 Save your testing center's permanent support page if it has one. Use the support site, never a private exam link.
 

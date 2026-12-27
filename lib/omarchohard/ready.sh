@@ -70,8 +70,10 @@ oh_ready_research() {
 oh_ready() {
   local mode=${1-all} result=0
   if [[ $# == 1 && $mode == respondus ]]; then
-    echo "Unsupported: Respondus LockDown Browser does not list Linux. Virtual machines are not supported."
+    echo "Unsupported: Respondus LockDown Browser does not list Linux. Virtual machines and Wine are unsupported."
     echo "Arrange a supported device or campus lab with your instructor before the exam."
+    echo "Use a school-approved physical device. Take the practice test there before exam day."
+    echo "For loaner booking information, use omarchohard exam loaners."
     echo "If your school provides an exam support portal, use omarchohard launch exams."
     echo "https://support.respondus.com/hc/en-us/articles/4409607170459"
     return 1
@@ -83,4 +85,53 @@ oh_ready() {
   if [[ $mode != research ]]; then oh_ready_meetings || result=1; fi
   if [[ $mode != meetings ]]; then oh_ready_research || result=1; fi
   return "$result"
+}
+
+oh_exam_guide() {
+  cat <<'GUIDE'
+Check your instructor's requirements before exam day.
+Respondus LockDown Browser requires a supported device. Linux, Wine and
+virtual machines are unsupported. Run omarchohard ready respondus for details.
+
+  omarchohard exam practice   School practice instructions
+  omarchohard exam loaners    Reserve a supported device through your school
+  omarchohard exam exams      School testing support
+
+Only for courses that allow a regular browser, open your course home with
+  omarchohard exam school     Or use canvas, moodle, blackboard or classroom
+Teachers can open Forms with omarchohard exam forms. For a restricted test,
+publish a practice test and a lab or loaner option before the graded exam.
+GUIDE
+}
+
+oh_exam() {
+  local route=${1:-guide} choice web_id web_name web_url web_groups
+  if (($# > 1)); then oh_die "Choose one action. See omarchohard exam guide."; fi
+  if (($# == 0)) && oh_ui_interactive; then
+    oh_ui_open
+    choice=$(oh_ui_choose "Exam preparation. For restricted tests, check device requirements first." \
+      "Back" "Device requirements for Respondus" "Practice instructions" "Book a loaner" "Testing support" \
+      "School portal" "Canvas" "Moodle" "Blackboard" "Google Classroom" "Teachers: open Google Forms") || return 1
+    case $choice in
+    "Device requirements for Respondus") route=respondus ;;
+    "Practice instructions") route=practice ;;
+    "Book a loaner") route=loaners ;;
+    "Testing support") route=exams ;;
+    "School portal") route=school ;;
+    Canvas | Moodle | Blackboard) route=${choice,,} ;;
+    "Google Classroom") route=classroom ;;
+    "Teachers: open Google Forms") route=forms ;;
+    *) return 0 ;;
+    esac
+  fi
+  case $route in
+  guide) oh_exam_guide ;;
+  respondus) oh_ready respondus ;;
+  school | canvas | moodle | blackboard | classroom | forms | exams | practice | loaners)
+    oh_web_find "$route" || oh_die "Missing school app. Run omarchohard update."
+    oh_web_resolve
+    oh_app_window "$web_url" 0 login
+    ;;
+  *) oh_die "Unknown exam action. See omarchohard exam guide." ;;
+  esac
 }

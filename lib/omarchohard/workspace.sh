@@ -2,15 +2,15 @@
 # Optional web apps never claim Office file handlers. The last column lists
 # additive bundles. Empty URLs are local school or work settings.
 OH_WEB_APPS='gmail|Gmail|https://mail.google.com/|student office google
-drive|Google Drive|https://drive.google.com/|student office google
-docs|Google Docs|https://docs.google.com/document/|student office google
-sheets|Google Sheets|https://docs.google.com/spreadsheets/|student office google
-slides|Google Slides|https://docs.google.com/presentation/|student office google
-calendar|Google Calendar|https://calendar.google.com/|student office google
-meet|Google Meet|https://meet.google.com/|office google
-forms|Google Forms|https://docs.google.com/forms/|google
+drive|Google Drive|https://drive.google.com/|student office google teacher
+docs|Google Docs|https://docs.google.com/document/|student office google teacher
+sheets|Google Sheets|https://docs.google.com/spreadsheets/|student office google teacher
+slides|Google Slides|https://docs.google.com/presentation/|student office google teacher
+calendar|Google Calendar|https://calendar.google.com/|student office google teacher
+meet|Google Meet|https://meet.google.com/|office google teacher
+forms|Google Forms|https://docs.google.com/forms/|google teacher
 keep|Google Keep|https://keep.google.com/|google
-classroom|Google Classroom|https://classroom.google.com/|student google
+classroom|Google Classroom|https://classroom.google.com/|student google teacher
 scholar|Google Scholar|https://scholar.google.com/|student
 zotero|Zotero Library|https://www.zotero.org/mylibrary|student
 overleaf|Overleaf|https://www.overleaf.com/project|student
@@ -37,7 +37,9 @@ work|Work portal||
 canvas|Canvas||
 moodle|Moodle||
 blackboard|Blackboard||
-exams|Exam support||'
+exams|Exam support||
+practice|Practice information||
+loaners|Loaner booking||'
 OH_STANDARD_WEB_APPS=$OH_WEB_APPS
 
 oh_org_id() {
@@ -136,6 +138,8 @@ oh_web_icon() {
   work) color=174644 glyph='M13 23H51V47H13Z M24 22V15H40V22 M13 33H51 M30 34V37H34V34' ;;
   canvas) color=943946 glyph='M23 18H16V51H48V18H41 M25 13H39V22H25Z M23 35L29 41 41 29' ;;
   moodle) color=8c4215 glyph='M12 18Q22 15 32 22Q42 15 52 18V46Q42 43 32 50Q22 43 12 46Z M32 22V50' ;;
+  loaners) color=224c89 glyph='M15 16H49V40H15Z M15 40L10 48H54L49 40 M29 44H35' ;;
+  practice) color=8c4215 glyph='M18 13H46V51H18Z M24 24H40 M24 33H35 M24 42H31' ;;
   exams) color=374151 glyph='M16 14H48V50H16Z M23 24H41 M23 32H33 M24 41L29 46L41 34' ;;
   org_*) color=224c89 glyph='M12 21H52V49H12Z M24 21V15H40V21 M12 31L32 36L52 31 M32 33V40' ;;
   blackboard) color=374151 glyph='M13 16H51V43H13Z M20 43L17 51 M44 43L47 51 M20 26H36 M20 34H30' ;;
@@ -195,6 +199,9 @@ oh_web_change() {
   shift
   for key in "$@"; do
     [[ $key =~ ^[a-z]+$ ]] || oh_org_id "$key" || oh_die "use a single app or bundle name per argument"
+    if [[ $action == remove && $key == teacher ]]; then
+      oh_die "Keep shared tools by removing individual apps. See omarchohard apps, then run omarchohard remove forms meet, for example."
+    fi
     match=''
     while IFS='|' read -r web_id web_name web_url web_groups; do
       [[ $key == "$web_id" || " $web_groups " == *" $key "* ]] || continue
@@ -221,7 +228,7 @@ oh_web_change() {
 oh_portal() {
   local web_id web_name web_url web_groups
   [[ $# == 2 ]] && { oh_org_id "$1" || { oh_web_find "$1" && [[ -z $web_url ]]; }; } ||
-    oh_die "usage: omarchohard portal school|work|exams|canvas|moodle|blackboard|org_NAME HTTPS_URL"
+    oh_die "usage: omarchohard portal school|work|exams|practice|loaners|canvas|moodle|blackboard|org_NAME HTTPS_URL"
   oh_portal_valid "$2" "$1" || oh_die "Use the HTTPS site root or /login, /sso, /my, /dashboard or /home. Never paste a temporary link."
   oh_config_load
   oh_config_set "portal_$1" "$2"
@@ -232,7 +239,7 @@ oh_apps_menu() {
   oh_web_catalog
   local web_id web_name web_url web_groups label mark result
   local -a choices=("Student bundle" "Office bundle" "Google bundle") picked=()
-  local -A ids=(["Student bundle"]=student ["Office bundle"]=office ["Google bundle"]=google)
+  local -A ids=(["Student bundle"]=student ["Office bundle"]=office ["Google bundle"]=google ["Teacher bundle"]=teacher)
   case ${1:-list} in
   repair)
     oh_web_change repair; return
@@ -255,6 +262,8 @@ oh_apps_menu() {
     fi
   done <<<"$OH_WEB_APPS"
   if [[ ${1:-} == pick ]]; then
+    # Preserve existing numeric choices for scripted terminal users.
+    choices+=("Teacher bundle")
     oh_ui_interactive || oh_die "Use a terminal or run omarchohard add student"
     oh_ui_open
     result=$(OH_PICK_SELECTED='' oh_ui_pick "Add apps to your launcher" "${choices[@]}") || return 1
@@ -262,7 +271,7 @@ oh_apps_menu() {
     ((${#picked[@]})) || return 0
     oh_web_change add "${picked[@]}"
   else
-    oh_say "Run omarchohard apps pick or omarchohard add student. Other bundles include office and google. + means installed."
+    oh_say "Run omarchohard apps pick or omarchohard add student. Other bundles include teacher, office and google. + means installed."
     oh_say "For your own portal, run omarchohard portal school https://portal.example.edu/"
   fi
 }
