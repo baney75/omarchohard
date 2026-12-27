@@ -31,6 +31,10 @@ can run it, and says why when it cannot. Teams is a web app either way.
 
 ## School and office apps (Nightly)
 
+See [school, research, teaching and office workflows](docs/workflows.md) for SSO,
+screen sharing and citations. Run `omarchohard ready meetings` before presenting
+or `omarchohard ready research` before writing in LibreOffice.
+
 Use the opt-in Nightly for these commands. Stable 0.3.0 stays the default.
 The existing dev channel continues to follow main.
 To try just the school and office launchers without setting Office file handlers,
