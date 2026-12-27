@@ -108,23 +108,25 @@ oh_mime_claim() {
         [[ -v retry[$mime] && ${defaults[$mime]:-} == "${retry[$mime]}" ]] || continue
       fi
       [[ ${defaults[$mime]:-} != "$desktop" ]] || continue
-    else
-      previous=${defaults[$mime]:-}
-      previous=${previous%%;*}
-      [[ $previous == omarchohard-* ]] && previous=''
-      printf '%s\t%s\n' "$mime" "$previous" >>"$OH_MIME_BACKUP"
     fi
     pending+=("$mime")
   done
   if ((${#pending[@]})); then
-    # A single xdg call can partially succeed. On failure keep the original
-    # values for retry, separate from the permanent uninstall backup.
-    if ! xdg-mime default "$desktop" "${pending[@]}"; then
-      for mime in "${pending[@]}"; do
-        printf '%s\t%s\n' "$mime" "${defaults[$mime]:-}"
-      done >"$journal"
-      oh_die "could not register $desktop; retry with omarchohard install"
-    fi
+    # Persist the intent before any backup looks like a completed claim.
+    # A partial write or an interrupted xdg call is safe to retry.
+    for mime in "${pending[@]}"; do
+      printf '%s\t%s\n' "$mime" "${defaults[$mime]:-}"
+    done >"$journal.new"
+    mv "$journal.new" "$journal"
+    for mime in "${pending[@]}"; do
+      [[ ! -v saved[$mime] ]] || continue
+      previous=${defaults[$mime]:-}
+      previous=${previous%%;*}
+      [[ $previous == omarchohard-* ]] && previous=''
+      printf '%s\t%s\n' "$mime" "$previous" >>"$OH_MIME_BACKUP"
+    done
+    xdg-mime default "$desktop" "${pending[@]}" ||
+      oh_die "could not register $desktop; retry with OH_NEW_TYPES_ONLY=1 omarchohard install"
   fi
   [[ ! -f $journal ]] || rm -f -- "$journal"
 }
@@ -362,7 +364,7 @@ oh_install() {
 oh_install_refresh() {
   [[ -f $OH_APPS_DIR/omarchohard-setup.desktop ]] || return 0
   [[ -r $OH_INSTALL_STAMP && $(<"$OH_INSTALL_STAMP") == "$OH_VERSION" ]] && return 0
-  OH_NEW_TYPES_ONLY=1 "$OH_SELF" install >/dev/null 2>&1 || oh_warn "re-applying launchers after the update failed; run: omarchohard install"
+  OH_NEW_TYPES_ONLY=1 "$OH_SELF" install >/dev/null 2>&1 || oh_warn "re-applying launchers after the update failed; run: OH_NEW_TYPES_ONLY=1 omarchohard install"
 }
 
 oh_uninstall() {

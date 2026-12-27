@@ -411,11 +411,13 @@ case " $* " in *" is-active "*) exit 3 ;; esac'
   # shellcheck disable=SC2016
   stub xdg-mime '"$REAL_PARTIAL_MIME" "$1" "$2" "$3"; exit 1'
   run "$OH" launch word
+  [[ $output == *"run: OH_NEW_TYPES_ONLY=1 omarchohard install"* ]]
   [ "$(cat "$state/installed")" = old ]
   rm "$STUBS/xdg-mime"
   [ "$(mime_default "$docx")" = omarchohard-word.desktop ]
   xdg-mime default later.desktop application/msword
-  run "$OH" launch word
+  OH_NEW_TYPES_ONLY=1 run "$OH" install
+  [ "$status" = 0 ]
   [ "$(mime_default application/msword)" = later.desktop ]
   [ "$(mime_default application/msword-template)" = omarchohard-word.desktop ]
   [ "$(cat "$state/installed")" != old ]

@@ -111,6 +111,9 @@ oh_update() (
   [[ ! -L $stage/share && ! -L $stage/share/omarchohard && ! -L $stage/share/omarchohard/VERSION &&
     -f $stage/share/omarchohard/VERSION && $(<"$stage/share/omarchohard/VERSION") == "$latest" ]] ||
     oh_die "release changed during download; run omarchohard update again"
+  # Unlike version, channel loads the full runtime without changing settings.
+  OMARCHOHARD_ROOT="$stage" "$stage/bin/omarchohard" channel >/dev/null ||
+    oh_die "incomplete release; the previous installation is unchanged"
   if [[ -d $dest ]]; then
     mv -T --exchange "$stage" "$dest" || oh_die "could not replace $dest atomically"
   else
@@ -125,7 +128,7 @@ oh_update() (
 
   # Re-apply launchers and handlers with the new release's app table.
   if [[ -f $OH_STATE_DIR/manifest ]]; then
-    OH_NEW_TYPES_ONLY=1 "$OH_CURRENT/bin/omarchohard" install >/dev/null 2>&1 || oh_warn "re-applying launchers failed; run: omarchohard install"
+    OH_NEW_TYPES_ONLY=1 "$OH_CURRENT/bin/omarchohard" install >/dev/null 2>&1 || oh_warn "re-applying launchers failed; run: OH_NEW_TYPES_ONLY=1 omarchohard install"
   fi
   oh_update_desktop_hint
 )

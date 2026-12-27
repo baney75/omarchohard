@@ -175,6 +175,9 @@ main() {
   [[ ! -L $stage/share && ! -L $stage/share/omarchohard && ! -L $stage/share/omarchohard/VERSION &&
     -f $stage/share/omarchohard/VERSION && $(<"$stage/share/omarchohard/VERSION") == "$version" ]] ||
     die "release changed during download; run the installer again"
+  # Unlike version, channel loads the full runtime without changing settings.
+  OMARCHOHARD_ROOT="$stage" "$stage/bin/omarchohard" channel >/dev/null ||
+    die "incomplete release; the previous installation is unchanged"
   # A reinstall must never leave current pointing at a missing directory.
   if [[ -d $dest ]]; then
     mv -T --exchange "$stage" "$dest" || die "could not replace $dest atomically; your install is unchanged"

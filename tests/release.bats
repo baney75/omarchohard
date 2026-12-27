@@ -260,3 +260,41 @@ installed() { "$HOME/.local/bin/omarchohard" "$@"; }
   [ "$(installed version)" = "omarchohard $STABLE" ]
   grep -qx channel=stable "$XDG_CONFIG_HOME/omarchohard/config"
 }
+
+@test "missing runtime files cannot break a reinstall or channel change" {
+  bash "$OH_REPO_ROOT/install.sh" --no-setup
+  cp -R "$RB" "$BATS_TEST_TMPDIR/incomplete"
+  export OMARCHOHARD_RELEASE_BASE=file://$BATS_TEST_TMPDIR/incomplete
+  local dir v
+  for dir in "$BATS_TEST_TMPDIR/incomplete"/{latest/download,download/nightly}; do
+    v=$(cat "$dir/omarchohard.version")
+    (cd "$dir" && tar xzf omarchohard.tar.gz &&
+      rm "omarchohard-$v/lib/omarchohard/common.sh" &&
+      tar czf omarchohard.tar.gz "omarchohard-$v" &&
+      sha256sum omarchohard.tar.gz >omarchohard.tar.gz.sha256)
+  done
+  run bash "$OH_REPO_ROOT/install.sh" --no-setup
+  [ "$status" = 1 ]
+  [[ $output == *"incomplete release"* ]]
+  run installed channel nightly
+  [ "$status" = 1 ]
+  [[ $output == *"incomplete release"* ]]
+  [ "$(installed version)" = "omarchohard $STABLE" ]
+  grep -qx channel=stable "$XDG_CONFIG_HOME/omarchohard/config"
+}
+
+@test "the updater's suggested retry keeps another viewer's Word default" {
+  bash "$OH_REPO_ROOT/install.sh" --install
+  dummy_app viewer
+  xdg-mime default viewer.desktop application/msword
+  local state=$XDG_STATE_HOME/omarchohard
+  sed -i '/^application\/msword-template\t/d' "$state/mime-backup.tsv"
+  xdg-mime default viewer.desktop application/msword-template
+  stub xdg-mime 'exit 1'
+  run installed channel nightly
+  [[ $output == *"run: OH_NEW_TYPES_ONLY=1 omarchohard install"* ]]
+  rm "$STUBS/xdg-mime"
+  OH_NEW_TYPES_ONLY=1 installed install
+  [ "$(mime_default application/msword)" = viewer.desktop ]
+  [ "$(mime_default application/msword-template)" = omarchohard-word.desktop ]
+}
