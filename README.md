@@ -29,6 +29,10 @@ setup. Its first question is which Office you want:
 Setup recommends native Office, then desktop Office, only when your machine
 can run it, and says why when it cannot. Teams is a web app either way.
 
+## Omarchy plugin
+
+[Add Campus to the bar](docs/campus.md) for school sign-in, OneDrive and pinned apps. University accounts with private network homes can carry their pins between computers.
+
 ## School and office apps (Nightly)
 
 Use the opt-in Nightly for these commands. Stable 0.3.0 stays the default.

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchohard.campus",
+  "name": "Omarchohard Campus",
+  "version": "0.1.0",
+  "description": "Campus sign-in, files and pinned apps for your Linux account",
+  "kinds": ["bar-widget"],
+  "entryPoints": {"barWidget": "campus/Campus.qml"},
+  "barWidget": {"displayName": "Campus", "category": "Productivity", "allowMultiple": false}
+}
