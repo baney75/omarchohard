@@ -35,6 +35,9 @@ can run it, and says why when it cannot. Teams is a web app either way.
 
 ## School and office apps (Nightly)
 
+Run `omarchohard add` to choose apps, connect a company site or
+[import a list](docs/packs.md) without enrolling your computer.
+
 See [school, research, teaching and office workflows](docs/workflows.md) for SSO,
 screen sharing and citations. Run `omarchohard ready meetings` before presenting
 or `omarchohard ready research` before writing in LibreOffice.

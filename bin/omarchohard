@@ -16,6 +16,7 @@ modules=(apps browser workspace integrate open onedrive release doctor desktop n
 case ${1:-} in
 win) modules=(windows) ;;
 ready) modules=(ready) ;;
+import | export) modules=(apps browser workspace integrate setup packs) ;;
 version | --version | -V | help | --help | -h) modules=() ;;
 launch)
   # Let GTK resolve desktop IDs, including Flatpaks. Never parse or shell-run Exec.
@@ -68,6 +69,9 @@ Everyday
                          and OneDrive to the launcher and set file handlers
   apps [pick|repair]     Browse school and office apps or choose launchers
   add student|office|google  Add a bundle, or name apps such as gmail slack zoom
+  add                    Choose shortcuts, add a web app or import a list
+  import FILE            Choose apps from a local JSON file. --preview or --apply
+  export [--include-portals]  Write your app choices to standard output
   portal NAME HTTPS_URL  Connect school, work, exams, canvas, moodle or blackboard
   portal org_NAME URL    Add a company app (NAME is 1 to 24 lowercase letters)
   login [--email ADDR]   Open Microsoft sign-in in your selected browser profile
@@ -149,6 +153,8 @@ main() {
   esac
   case $cmd in
   apps) oh_apps_menu "$@" ;;
+  import) oh_pack_import "$@" ;;
+  export) oh_pack_export "$@" ;;
   portal) oh_portal "$@" ;;
   new) oh_new "$@" ;;
   setup) oh_setup "$@" ;;
@@ -156,7 +162,13 @@ main() {
   optimize) oh_optimize "$@" ;;
   addins | add-ins) oh_addins "$@" ;;
   share) oh_share "$@" ;;
-  add) oh_apps_change add "$@" ;;
+  add)
+    if (($#)); then oh_apps_change add "$@"; else
+      # shellcheck source=/dev/null
+      source "$OH_LIB/packs.sh"
+      oh_pack_menu
+    fi
+    ;;
   remove) oh_apps_change remove "$@" ;;
   files) oh_files "$@" ;;
   install) oh_install "$@" ;;
