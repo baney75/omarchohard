@@ -202,6 +202,9 @@ oh_windows() {
   fi
   cd -- "${target%/*}/" || oh_die "Cannot enter the program directory"
   if [[ ${target,,} == *.msi ]]; then
+    if ! oh_dry && [[ ! $WINEPREFIX/dosdevices/z: -ef / ]]; then
+      oh_die "Z: does not map to the Linux root for $id. Restore the mapping before setup."
+    fi
     oh_run "$WINELOADER" msiexec.exe /i "Z:${target//\//\\}" || oh_die "Installer failed for $id"
   else
     oh_run "$WINELOADER" "$target" || oh_die "$id exited with an error. Check the program requirements, including .NET, or try win graphics $id software."

@@ -181,3 +181,24 @@ FIXTURE
   "$OH" win run lab "$exe"
   [ "$(cat "$app/runtime")" = "$wine/bin/wine" ]
 }
+
+@test "a redirected or missing Z drive cannot install a different MSI" {
+  msi="$HOME/Payroll.msi"
+  printf 'selected' >"$msi"
+  "$OH" win run lab "$exe"
+  other=$HOME/alternate
+  mkdir -p "$other$HOME"
+  printf 'unselected' >"$other$msi"
+  link=$app/prefix/dosdevices/z:
+  ln -sfn "$other" "$link"
+  for state in redirected missing; do
+    if [[ $state == missing ]]; then rm "$link"; fi
+    run "$OH" win setup lab "$msi"
+    [ "$status" -ne 0 ] && [[ $output == *"Z:"* ]]
+    run grep -F msiexec.exe "$HOME/log"
+    [ "$status" -eq 1 ]
+  done
+  ln -s / "$link"
+  "$OH" win setup lab "$msi"
+  grep -Fq 'msiexec.exe /i' "$HOME/log"
+}
