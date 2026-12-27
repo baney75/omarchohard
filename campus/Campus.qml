@@ -244,6 +244,12 @@ Item {
                     background: Rectangle {
                         radius: 9
                         color: Qt.alpha(root.ink, hit.ListView.isCurrentItem ? .16 : hit.hovered ? .09 : .025)
+                        Rectangle {
+                            visible: hit.ListView.isCurrentItem
+                            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                            width: 3; height: 26; radius: 2
+                            color: root.ink
+                        }
                     }
                     contentItem: Item {
                         Image {

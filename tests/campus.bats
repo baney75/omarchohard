@@ -12,7 +12,8 @@ setup() {
 }
 
 campus() {
-  python3 -I -B "$helper" "$@"
+  # A real user installation must never intercept the browser fallback test.
+  PATH=$STUBS /usr/bin/python3 -I -B "$helper" "$@"
 }
 
 @test "the plugin root has a real bar widget and initial view is read-only" {
@@ -95,7 +96,7 @@ campus() {
 }
 
 @test "a delayed rejection is visible and a successful GIO handoff is independent of browser lifetime" {
-  stub gio 'sleep 3; exit 1'
+  stub gio '/usr/bin/sleep 3; exit 1'
   campus open onedrive | jq -e '.message!=""'
   stub gio 'printf "%s\n" "$@" >"$HOME/request"'
   campus open onedrive | jq -e '.message==""'
