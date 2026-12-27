@@ -132,17 +132,28 @@ PYTEST
   # socket and fixture application database exist inside this namespace.
   cat >"$HOME/shell.qml" <<'FIXTURE'
 import QtQuick
+import QtTest
 import Quickshell
 import Quickshell.Io
 ShellRoot {
     PanelWindow {
+        TestCase { id: qt; when: false }
+        QtObject { id: host; property bool sessionLocked: false; property int barSize: 36 }
         Loader {
             id: plugin
+            onLoaded: item.bar = host
             source: "file:///src/campus/Campus.qml"
         }
         IpcHandler {
             target: "fixture"
-            function reveal(): void { plugin.item.finder.visible = true }
+            function reveal(): void { qt.mouseClick(plugin.item, 15, 15) }
+            function find(): void { qt.mouseClick(qt.findChild(plugin.item.panel.contentItem, "find-apps"), 35, 16) }
+            function lock(): void { host.sessionLocked = !host.sessionLocked }
+            function state(): string {
+                const f = plugin.item.finder
+                return f.visible ? "open:" + qt.findChild(f.contentItem, "app-query").text : "closed"
+            }
+            function error(): string { return plugin.item.finder.error }
             function results(): string { return plugin.item.finder.results.map(r => r.id).join(",") }
         }
     }
@@ -152,14 +163,16 @@ FIXTURE
 set -euo pipefail
 echo "tester:x:$(id -u):$(id -g):Test:/home/test:/bin/bash" >/etc/passwd
 export XDG_RUNTIME_DIR=$(mktemp -d)
-export XDG_DATA_HOME=$HOME/.local/share
+export XDG_DATA_HOME=$HOME/.local/share XDG_DATA_DIRS=$HOME/empty
+mkdir "$XDG_DATA_DIRS"
+ln -s /usr/bin/touch "$HOME/record"
 mkdir -p "$XDG_DATA_HOME/applications"
 for id in Lab Secret; do
   cat >"$XDG_DATA_HOME/applications/edu.$id.desktop" <<ENTRY
 [Desktop Entry]
 Name=Notebook $id
 Type=Application
-Exec=/usr/bin/touch $HOME/$id
+Exec=$HOME/record $HOME/$id
 NoDisplay=$(if [[ $id == Secret ]]; then echo true; else echo false; fi)
 ENTRY
 done
@@ -176,9 +189,29 @@ for _ in {1..80}; do
   if call reveal 2>/dev/null; then break; fi
   sleep .1
 done
-sleep .5
+find_apps() { sleep .4; call find; sleep .4; }
+find_apps
 wtype -s 400 -d 60 notebook
 [[ $(call results) == edu.Lab ]]
+wtype -s 400 -M ctrl a -m ctrl -k BackSpace
+[[ $(call state) == open: ]]
+call lock
+[[ $(call state) == closed ]]
+call lock
+call reveal
+find_apps
+wtype -s 400 -M ctrl z -m ctrl
+[[ $(call state) == open: ]]
+wtype -s 400 -d 55 edu.Lab.desktop
+[[ $(call results) == edu.Lab ]]
+unlink "$HOME/record"
+wtype -s 400 -k Return
+for _ in {1..50}; do
+  [[ -z $(call error) ]] || break
+  sleep .1
+done
+[[ $(call error) == "Could not open app."* ]]
+ln -s /usr/bin/touch "$HOME/record"
 wtype -s 400 -k Return
 for _ in {1..50}; do
   [[ ! -f $HOME/Lab ]] || break

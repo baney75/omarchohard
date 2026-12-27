@@ -141,9 +141,10 @@ Item {
             for (const app of DesktopEntries.applications.values) {
                 const id = app.id || ""
                 if (app.noDisplay || app.hidden || !app.name || !/^[^./\x00-\x1f\x7f-][^/\x00-\x1f\x7f]{0,239}$/.test(id)) continue
-                const name = app.name.toLowerCase()
-                if (name.includes(term) || id.toLowerCase().includes(term))
-                    matches.push({id, name: app.name, icon: app.icon || "", rank: name === term ? 0 : name.startsWith(term) ? 1 : 2})
+                const label = app.name.replace(/\s+/g, " ").trim()
+                const name = label.toLowerCase()
+                if (label && (name.includes(term) || (id.toLowerCase() + ".desktop").includes(term)))
+                    matches.push({id, name: label, icon: app.icon || "", rank: name === term ? 0 : name.startsWith(term) ? 1 : 2})
             }
             return matches.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name))
         }
@@ -157,11 +158,7 @@ Item {
         onVisibleChanged: {
             revision++
             error = ""
-            search.clear()
-            if (visible) {
-                list.currentIndex = 0
-                search.forceActiveFocus()
-            }
+            if (visible) list.currentIndex = 0
         }
         Process {
             id: handoff
@@ -186,25 +183,31 @@ Item {
             color: root.paper
             radius: 16
             border.color: Qt.alpha(root.ink, .25)
-            TextField {
+            // Unload the editor on close or lock, including its undo history.
+            Loader {
                 id: search
-                objectName: "app-query"
+                active: finder.visible
+                readonly property string text: item?.text ?? ""
                 anchors { left: parent.left; top: parent.top; right: close.left; margins: 14 }
                 height: 42
-                focus: true
-                leftPadding: 12
-                color: root.ink
-                placeholderText: "Search installed apps"
-                placeholderTextColor: Qt.alpha(root.ink, .65)
-                font.pixelSize: 16
-                maximumLength: 128
-                background: Rectangle { radius: 9; color: Qt.alpha(root.ink, .075); border.color: Qt.alpha(root.ink, .35) }
-                onTextChanged: { list.currentIndex = 0; finder.error = "" }
-                onTextEdited: finder.revision++
-                onAccepted: finder.openApp(list.currentIndex)
-                Keys.onEscapePressed: finder.visible = false
-                Keys.onDownPressed: list.incrementCurrentIndex()
-                Keys.onUpPressed: list.decrementCurrentIndex()
+                onLoaded: item.forceActiveFocus()
+                sourceComponent: TextField {
+                    objectName: "app-query"
+                    focus: true
+                    leftPadding: 12
+                    color: root.ink
+                    placeholderText: "Search installed apps"
+                    placeholderTextColor: Qt.alpha(root.ink, .65)
+                    font.pixelSize: 16
+                    maximumLength: 128
+                    background: Rectangle { radius: 9; color: Qt.alpha(root.ink, .075); border.color: Qt.alpha(root.ink, .35) }
+                    onTextChanged: { list.currentIndex = 0; finder.error = "" }
+                    onTextEdited: finder.revision++
+                    onAccepted: finder.openApp(list.currentIndex)
+                    Keys.onEscapePressed: finder.visible = false
+                    Keys.onDownPressed: list.incrementCurrentIndex()
+                    Keys.onUpPressed: list.decrementCurrentIndex()
+                }
             }
             Button {
                 id: close
@@ -252,6 +255,7 @@ Item {
                         }
                     }
                     contentItem: Item {
+                        clip: true
                         Image {
                             id: symbol
                             anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
@@ -261,8 +265,8 @@ Item {
                         }
                         Column {
                             anchors { left: symbol.right; leftMargin: 12; right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                            Text { width: parent.width; color: root.ink; font.pixelSize: 15; text: hit.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight }
-                            Text { width: parent.width; color: Qt.alpha(root.ink, .66); font.pixelSize: 12; text: hit.modelData.id; textFormat: Text.PlainText; elide: Text.ElideRight }
+                            Text { width: parent.width; color: root.ink; font.pixelSize: 15; text: hit.modelData.name; textFormat: Text.PlainText; maximumLineCount: 1; elide: Text.ElideRight }
+                            Text { width: parent.width; color: Qt.alpha(root.ink, .66); font.pixelSize: 12; text: hit.modelData.id; textFormat: Text.PlainText; maximumLineCount: 1; elide: Text.ElideRight }
                         }
                     }
                     onClicked: finder.openApp(index)
