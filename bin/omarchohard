@@ -98,6 +98,8 @@ Speed and agents
   prewarm on|off|status  Keep the browser resident so apps open in ~0.2 s
 
 Windows apps (experimental, local Wine)
+  win add                Pick a Windows app or installer from Files
+  win open NAME FILE...  Open local documents in the pinned application
   win setup NAME FILE    Run a trusted .exe or .msi installer
   win list NAME          Find programs installed in this app's prefix
   win pin NAME EXE       Add the installed or portable .exe to the launcher
