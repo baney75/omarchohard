@@ -3,7 +3,7 @@ load test_helper
 
 setup() {
   oh_sandbox
-  base=$XDG_DATA_HOME/omarchohard/windows
+  base=$XDG_DATA_HOME/omarchohard-windows
   app=$base/lab
   exe="$HOME/Office Hours & 10% \$42.exe"
   entry=$APPS/omarchohard-win-lab.desktop
@@ -30,7 +30,10 @@ wineboot.exe)
   ln -s "$HOME" "$WINEPREFIX/drive_c/outside"
   touch "$WINEPREFIX/drive_c/Program Files/App/Launch.EXE" "$WINEPREFIX/drive_c/windows/system.exe"
   ;;
-*) [[ $DISPLAY == :99 && $WAYLAND_DISPLAY == fixture && ! -e $HOME/broken ]] ;;
+*)
+  [[ $WINEDLLOVERRIDES == winemenubuilder.exe=d && $DISPLAY == :99 && $WAYLAND_DISPLAY == fixture && ! -e $HOME/broken ]]
+  touch "$WINEPREFIX/drive_c/Program Files/App/Launch.lnk"
+  ;;
 esac
 FIXTURE
   chmod +x "$STUBS/wine"
@@ -155,4 +158,26 @@ FIXTURE
   else
     [ ! -e "$app/target" ]
   fi
+}
+
+@test "reject ambiguous paths even if they point to a real file" {
+  cd "$HOME"
+  mkdir -p 'https:/example.org' dir
+  touch App.exe 'https:/example.org/app.exe' 'dir\Setup.msi' dir/Setup.msi $'App.exe\n'
+  ln -s $'App.exe\n' Linked.exe
+  for bad in ./App.exe "https://example.org/app.exe" "$HOME/dir/../App.exe" "$HOME/Linked.exe" "$HOME/dir\\Setup.msi"; do
+    run "$OH" win setup lab "$bad"
+    [ "$status" -ne 0 ]
+  done
+  [ ! -e "$HOME/log" ]
+}
+
+@test "an incomplete system pair falls back to the existing project runtime" {
+  wine=$XDG_DATA_HOME/omarchohard/wine
+  mkdir -p "$wine/bin"
+  cp "$STUBS/wine" "$wine/bin/"
+  mv "$STUBS/wineserver" "$wine/bin/"
+  grep '^OH_WINE_TAG=' "$OH_REPO_ROOT/lib/omarchohard/native.sh" | cut -d= -f2 >"$wine/.omarchohard-release"
+  "$OH" win run lab "$exe"
+  [ "$(cat "$app/runtime")" = "$wine/bin/wine" ]
 }

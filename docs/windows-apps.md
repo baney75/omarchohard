@@ -23,7 +23,7 @@ launch can do that work instead. To try a program without a shortcut, run
 
 ## Program with an installer
 
-Use one short name throughout. These examples use a fictional lab program.
+Use absolute file paths and one short name throughout. These examples use a fictional lab program.
 
 ```sh
 omarchohard win setup Lab "$HOME/Downloads/Lab Setup.msi"
@@ -35,7 +35,7 @@ then pin the main program using the full path printed by `win list`.
 For example, with the default data directory:
 
 ```sh
-omarchohard win pin Lab "$HOME/.local/share/omarchohard/windows/Lab/prefix/drive_c/Program Files/Lab/Lab.exe"
+omarchohard win pin Lab "$HOME/.local/share/omarchohard-windows/Lab/prefix/drive_c/Program Files/Lab/Lab.exe"
 ```
 
 Use the same name for later updates. If a file moves, repeat `win pin`
@@ -68,7 +68,8 @@ and [NVIDIA PRIME](https://download.nvidia.com/XFree86/Linux-x86_64/525.78.01/RE
 
 Omarchohard looks for Wine on your path, then an existing Omarchohard
 Office runtime. Each app keeps that runtime path and a separate prefix
-under the Omarchohard data directory. Restore the same runtime if it goes
+under `$XDG_DATA_HOME/omarchohard-windows` (normally
+`~/.local/share/omarchohard-windows`). This directory survives CLI removal. Restore the same runtime if it goes
 missing. Initial setup skips the optional Mono and Gecko download dialogs.
 If the program needs .NET, a particular browser component or a hardware
 driver, check the vendor's requirements before continuing. Run the program

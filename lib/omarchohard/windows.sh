@@ -4,9 +4,11 @@
 oh_win_file() {
   local file=$1
   oh_require_line "$file" "application path"
+  [[ $file == /* && $file/ != */../* && $file/ != */./* ]] || oh_die "Choose an absolute local path without . or .. components."
   [[ -f $file && -r $file ]] || oh_die "No readable file at $file. Choose a local executable."
-  target=$(realpath -e -- "$file") || oh_die "Cannot resolve $file"
+  IFS= read -r -d '' target < <(realpath -ez -- "$file") || oh_die "Cannot resolve $file"
   oh_require_line "$target" "resolved application path"
+  [[ $target != *\\* && $target != *:* ]] || oh_die "The file path contains a Windows separator. Rename it first."
   case ${target,,} in
   *.exe) ;;
   *.msi) [[ $action == setup ]] || oh_die "Use win setup for an MSI installer." ;;
@@ -22,7 +24,7 @@ oh_win_runtime() {
   else
     [[ ! -e $dir/prefix && ! -e $dir/initialized ]] || oh_die "Missing runtime record for $id. Restore it before continuing."
     runner=$(type -P wine || true)
-    if [[ -z $runner ]]; then
+    if [[ $runner != /*/wine || ! -x ${runner%/*}/wineserver ]]; then
       # shellcheck source=/dev/null
       source "$OH_LIB/native.sh"
       oh_native_wine_ok || oh_die "Wine is missing. Install the Arch wine package and try again."
@@ -97,13 +99,23 @@ oh_win_pin() {
   } >"$tmp"
   printf '%s\n' "$target" >"$dir/target.tmp"
   mv -T -- "$dir/target.tmp" "$dir/target"
-  mv -T -- "$tmp" "$entry"
+  if [[ -f $entry && ! -L $entry ]] && grep -Fxq "X-Omarchohard-Windows=$id" "$entry"; then
+    mv -T -- "$tmp" "$entry"
+  else
+    # An unrelated application can claim this name during preparation.
+    # A hard link in the same directory publishes only if still vacant.
+    if ! ln -T -- "$tmp" "$entry"; then
+      rm -f -- "$tmp"
+      oh_die "Could not publish $entry. Check for another launcher with this name."
+    fi
+    rm -f -- "$tmp"
+  fi
   oh_ok "Pinned $id. Prepare it now with omarchohard win warm $id or open it from the launcher."
 }
 
 oh_windows() {
   local action=${1:-} id=${2:-} target='' LC_ALL=C
-  local root=$OH_DATA_DIR/windows dir entry path
+  local root=${XDG_DATA_HOME:-$HOME/.local/share}/omarchohard-windows dir entry path
   [[ $id =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$ ]] ||
     oh_die "Use win setup|list|pin|run|warm|unpin NAME. Choose a short name such as lab-tools."
   dir=$root/$id
