@@ -14,6 +14,7 @@ OH_SHARE=$OH_ROOT/share/omarchohard
 source "$OH_LIB/common.sh"
 modules=(apps browser workspace integrate open onedrive release doctor desktop native setup agent share)
 case ${1:-} in
+win) modules=(windows) ;;
 ready) modules=(ready) ;;
 version | --version | -V | help | --help | -h) modules=() ;;
 launch)
@@ -96,6 +97,15 @@ Speed and agents
   optimize [--apply]     Tune cache size and prewarm for this device
   prewarm on|off|status  Keep the browser resident so apps open in ~0.2 s
 
+Windows apps (experimental, local Wine)
+  win setup NAME FILE    Run a trusted .exe or .msi installer
+  win list NAME          Find programs installed in this app's prefix
+  win pin NAME EXE       Add the installed or portable .exe to the launcher
+  win run NAME [EXE]     Start the pin or run an .exe once
+  win graphics NAME [auto|software|mesa|nvidia]  Show or select graphics
+  win warm NAME          Keep this Wine session ready for 30 idle seconds
+  win unpin NAME         Remove the shortcut and keep the files
+
 Native Office (Microsoft's desktop apps on Linux under Wine, no VM)
   native check | status [--json] | run APP [FILE...] | prefer on|off
   native install [--plan personal|family|school|business|enterprise] [--yes]
@@ -155,6 +165,7 @@ main() {
   onedrive) oh_onedrive "$@" ;;
   prewarm) oh_prewarm "$@" ;;
   desktop) oh_desktop "$@" ;;
+  win) oh_windows "$@" ;;
   native) oh_native "$@" ;;
   channel) oh_channel "$@" ;;
   update) oh_update "$@" ;;

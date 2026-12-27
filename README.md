@@ -438,6 +438,15 @@ Prewarm (`omarchohard prewarm on`) keeps one windowless browser running in
 the isolated profile. With your default profile it is not needed: when your
 browser is open, launches are already warm.
 
+## Other Windows apps
+
+Pin a trusted portable program with
+`omarchohard win pin Editor "$HOME/Downloads/Editor.exe"`. Run
+`omarchohard win warm Editor` to prepare it before the first click.
+[Windows app setup and graphics](docs/windows-apps.md) covers installers,
+separate app settings and recovery. This experimental route uses local Wine.
+Compatibility depends on the program and version.
+
 ## Native Office
 
 Experimental. Word, Excel, PowerPoint, Outlook and OneNote from Microsoft 365
