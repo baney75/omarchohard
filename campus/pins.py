@@ -3,7 +3,6 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import secrets
 import shutil
 import stat
 import subprocess
@@ -61,7 +60,16 @@ def update(folder, key, expected):
             pins.remove(key)
         else:
             pins.append(key)
-        name = ".pins-" + secrets.token_hex(12)
+        # The exclusive lock makes one private staging name sufficient.
+        name = ".pins.tmp"
+        try:
+            stale = os.open(name, os.O_RDONLY | SAFE, dir_fd=folder)
+        except FileNotFoundError:
+            pass
+        else:
+            with os.fdopen(stale, "rb"):
+                check(stale)
+                os.unlink(name, dir_fd=folder)
         fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=folder)
         try:
             with os.fdopen(fd, "w") as out:
@@ -107,11 +115,11 @@ def load(args):
     try:
         if editing:
             try:
-                os.mkdir("omarchohard", 0o700, dir_fd=parent)
+                os.mkdir("omarchohard-campus", 0o700, dir_fd=parent)
             except FileExistsError:
                 pass
         try:
-            folder = os.open("omarchohard", os.O_DIRECTORY | SAFE, dir_fd=parent)
+            folder = os.open("omarchohard-campus", os.O_DIRECTORY | SAFE, dir_fd=parent)
         except FileNotFoundError:
             if editing:
                 raise
@@ -120,6 +128,8 @@ def load(args):
         os.close(parent)
     try:
         check(folder, True)
+        if os.fstat(folder).st_mode & 0o077:
+            raise ValueError()
         if editing:
             return update(folder, args[1], args[2])
         return read(folder), ""
@@ -139,25 +149,17 @@ def launch(key):
         else:
             cmd = [app, "open", url]
     elif url:
-        cmd = ["xdg-open", url]
+        cmd = ["gio", "open", url]
     else:
         return setup
+    # GIO returns when the desktop accepts the request, independent of
+    # browser lifetime. An unresolved handoff must not be reported as success.
     try:
-        if app:
-            result = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL, timeout=12)
-            return "" if result.returncode == 0 else (setup if key == "school" else
-                "Could not open " + APPS[key][0] + ". Check your browser and retry.")
-        # xdg-open may exec a foreground browser. Only observe immediate
-        # errors. The browser belongs to the user, even if the menu closes.
-        child = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL, start_new_session=True)
-        if child.wait(timeout=2) == 0:
+        result = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True, timeout=7)
+        if result.returncode == 0:
             return ""
-    except subprocess.TimeoutExpired:
-        if not app:
-            return ""
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         pass
     if key == "school":
         return setup

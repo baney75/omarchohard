@@ -72,18 +72,29 @@ Item {
             if (root.refreshPending) Qt.callLater(root.refresh)
         }
     }
+    Timer {
+        interval: 8500
+        running: launcher.running
+        onTriggered: {
+            if (launcher.started === root.generation)
+                root.launchError = "Launch timed out. Reconnect and retry."
+            launcher.started = -1
+            launcher.running = false
+        }
+    }
     Process {
         id: launcher
         property int started
         stdout: SplitParser {
             onRead: data => {
                 const reply = JSON.parse(data)
+                if (launcher.started !== root.generation) return
                 root.launchError = reply.message
                 if (!reply.message && launcher.started === root.generation) popup.visible = false
             }
         }
         onExited: code => {
-            if (code !== 0) root.launchError = "Could not launch. Check Python 3 and retry."
+            if (code !== 0 && launcher.started === root.generation) root.launchError = "Could not launch. Check Python 3 and retry."
         }
     }
     Row {

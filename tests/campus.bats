@@ -5,7 +5,8 @@ load test_helper
 setup() {
   oh_sandbox
   helper=$OH_REPO_ROOT/campus/pins.py
-  root=$XDG_CONFIG_HOME/omarchohard
+  root=$XDG_CONFIG_HOME/omarchohard-campus
+  mkdir -m700 "$root"
   record=$root/campus-pins.json
   first=microsoft,onedrive,outlook
 }
@@ -24,7 +25,7 @@ campus() {
 }
 
 @test "pinned IDs roam across private network homes but stay separate across users" {
-  cp "$root/config" "$HOME/before"
+  cp "$XDG_CONFIG_HOME/omarchohard/config" "$HOME/before"
   campus pin scholar "$first" | jq -e '.rows[3].key == "scholar" and .rows[3].pinned'
   test "$(stat -c %a "$record")" = 600
   jq -e '. == ["microsoft","onedrive","outlook","scholar"]' "$record"
@@ -32,7 +33,7 @@ campus() {
   mkdir -p "$BATS_TEST_TMPDIR/second-account/config"
   XDG_CONFIG_HOME=$BATS_TEST_TMPDIR/second-account/config campus view | jq -e '.rows[3].pinned == false'
   campus pin scholar "$first,scholar" | jq -e --arg first "$first" '.snapshot == $first'
-  cmp "$HOME/before" "$root/config"
+  cmp "$HOME/before" "$XDG_CONFIG_HOME/omarchohard/config"
 }
 
 @test "two computers editing one snapshot preserve exactly one winner and surface the conflict" {
@@ -56,7 +57,7 @@ campus() {
   campus pin teams "$first" | jq -e '.snapshot==null and .message!=""'
   cmp "$record" "$HOME/before"
   mv "$record" "$HOME/bad"
-  ln -s "$root/config" "$record"
+  ln -s "$XDG_CONFIG_HOME/omarchohard/config" "$record"
   campus view | jq -e '.snapshot==null'
   unlink "$record"
   chmod 500 "$root"
@@ -90,18 +91,34 @@ campus() {
   done
   chmod 777 "$HOME/store"
   XDG_CONFIG_HOME=$HOME/store/config campus pin scholar "$first" | jq -e '.snapshot==null'
-  test ! -e "$HOME/store/config/omarchohard"
+  test ! -e "$HOME/store/config/omarchohard-campus"
 }
 
-@test "a foreground browser survives the handoff and early errors are reported" {
-  stub xdg-open 'sleep 2.5; echo "$1" >"$HOME/browser-finished"'
-  campus open onedrive | jq -e '.message==""'
-  for _ in {1..40}; do
-    test ! -e "$HOME/browser-finished" || break
-    sleep 0.1
-  done
-  grep -Fx 'https://onedrive.cloud.microsoft/' "$HOME/browser-finished"
-  stub xdg-open 'exit 1'
+@test "a delayed rejection is visible and a successful GIO handoff is independent of browser lifetime" {
+  stub gio 'sleep 3; exit 1'
   campus open onedrive | jq -e '.message!=""'
+  stub gio 'printf "%s\n" "$@" >"$HOME/request"'
+  campus open onedrive | jq -e '.message==""'
+  diff -u <(printf 'open\nhttps://onedrive.cloud.microsoft/\n') "$HOME/request"
   campus open school | jq -e '.message|contains("Nightly")'
+}
+
+@test "private staging recovers from interrupted writes and replacement failures" {
+  chmod 755 "$root"
+  campus pin teams "$first" | jq -e '.snapshot==null'
+  chmod 700 "$root"
+  echo unfinished >"$root/.pins.tmp"
+  chmod 600 "$root/.pins.tmp"
+  campus pin teams "$first" | jq -e '.message==""'
+  cp "$record" "$HOME/before"
+  python3 -I -B - "$helper" "$first,teams" <<'PYTEST'
+import runpy, sys
+from unittest.mock import patch
+main = runpy.run_path(sys.argv[1])["main"]
+with patch("os.replace", side_effect=OSError):
+    assert main(["pin", "teams", sys.argv[2]])["snapshot"] is None
+PYTEST
+  cmp "$record" "$HOME/before"
+  test ! -e "$root/.pins.tmp"
+  campus pin teams "$first,teams" | jq -e '.message==""'
 }

@@ -4,7 +4,7 @@ Campus is an optional shortcut menu for people with their own Linux account. Cli
 
 ## Install, update or remove
 
-Use an Omarchy release with [shell plugins](https://github.com/omacom/omarchy/blob/quattro/manual/32-shell-plugins.md), Quickshell and Python 3. Review the repository before enabling it. Plugins execute as your account.
+Use an Omarchy release with [shell plugins](https://github.com/omacom/omarchy/blob/quattro/manual/32-shell-plugins.md), Quickshell, GIO and Python 3. Review the repository before enabling it. Plugins execute as your account.
 
 ```sh
 omarchy plugin add https://github.com/baney75/omarchohard.git --enable
@@ -20,7 +20,7 @@ Use `omarchy plugin update omarchohard.campus` for plugin updates. Use `omarchy 
 
 ## Between computers
 
-Choose **Pin** to move an app to the top. Reopen Campus to see changes. The only saved data is a list of app IDs in `$XDG_CONFIG_HOME/omarchohard/campus-pins.json`, normally under `~/.config`. Files in OneDrive stay in the student's Microsoft account. Browser profiles and session tokens are outside the pin file.
+Choose **Pin** to move an app to the top. Reopen Campus to see changes. The only saved data is a list of app IDs in `$XDG_CONFIG_HOME/omarchohard-campus/campus-pins.json`, normally under `~/.config`. Files in OneDrive stay in the student's Microsoft account. Browser profiles and session tokens are outside the pin file.
 
 - With local homes, pins stay on each computer. There is no enrollment or background sync.
 - With one private campus home mounted on several computers, each login reads the same pins. Use storage with working POSIX locks and atomic renames. A concurrent edit can cause a warning. Reopen Campus and repeat the change.
