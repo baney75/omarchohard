@@ -951,7 +951,8 @@ PY
   DISPLAY=:9 run "$OH" native run word
   [ "$status" -eq 0 ]
   wait_for 'Office16/WINWORD\.EXE$' "$HOME/wine.log"
-  ! grep -Fq ' /w' "$HOME/wine.log"
+  run grep -Fq ' /w' "$HOME/wine.log"
+  [ "$status" -eq 1 ]
 }
 
 @test "native run opens files as Wine paths and keeps Wine warm" {
