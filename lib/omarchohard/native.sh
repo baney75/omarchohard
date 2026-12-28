@@ -1169,6 +1169,12 @@ oh_native_run() {
     oh_native_reachable "$abs" || abs=$(oh_native_copy_in "$abs")
     args+=("$(oh_native_win_path "$abs")")
   done
+  # Word's start screen can crash under Wine. Ask for a blank document
+  # instead. /w forces a new instance, so keep the usual handoff when
+  # Word is already running in this prefix (including a hidden Word).
+  if [[ $app == word && $# == 0 && -z $(oh_native_word_pids) ]]; then
+    args+=(/w)
+  fi
   oh_native_start "$exe" "${args[@]}"
 }
 

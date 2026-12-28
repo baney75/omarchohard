@@ -583,6 +583,10 @@ Measured on Parish1 (Omarchy, Hyprland, btrfs), 2026-11-13:
   display, and keeps the network. Warm starts inside it measured 0.8 s and
   2.4 s. The prefix is mode 700 and the seed 600 either way.
 - **OneDrive** is drive O: in Office when `onedrive_dir` exists.
+- **Starting Word.** If Word is closed and you launch it without a file,
+  it opens a blank document to avoid a start screen crash under Wine.
+  Choose **File > Open > Recent** for recent documents. Opening a file
+  directly or launching while Word is running works as before.
 - **Mail.** With native Office preferred and mail on, `mailto:` links open
   a new message in Outlook (`/c ipm.note /m`), or the web app when Outlook
   is not installed.

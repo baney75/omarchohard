@@ -926,6 +926,34 @@ PY
   [ "$(cat "$XDG_CONFIG_HOME/omarchohard/config")" = "$before" ]
 }
 
+@test "cold Word opens a blank document from the launcher and native run" {
+  fake_installed
+  printf 'open_with=native\n' >>"$XDG_CONFIG_HOME/omarchohard/config"
+  # A Word in another prefix cannot take this launch.
+  PREFIX=$HOME/other fake_resident
+  DISPLAY=:9 run "$OH" open --app word
+  [ "$status" -eq 0 ]
+  wait_for 'Office16/WINWORD\.EXE' "$HOME/wine.log"
+  grep -Fxq "$OFFICE/WINWORD.EXE /w" "$HOME/wine.log"
+  : >"$HOME/wine.log"
+  DISPLAY=:9 run "$OH" native run word
+  [ "$status" -eq 0 ]
+  wait_for 'Office16/WINWORD\.EXE /w$' "$HOME/wine.log"
+}
+
+@test "cold Word switch leaves existing Word handoff and other apps alone" {
+  fake_installed
+  : >"$OFFICE/EXCEL.EXE"
+  DISPLAY=:9 run "$OH" native run excel
+  [ "$status" -eq 0 ]
+  wait_for 'Office16/EXCEL\.EXE$' "$HOME/wine.log"
+  fake_resident
+  DISPLAY=:9 run "$OH" native run word
+  [ "$status" -eq 0 ]
+  wait_for 'Office16/WINWORD\.EXE$' "$HOME/wine.log"
+  ! grep -Fq ' /w' "$HOME/wine.log"
+}
+
 @test "native run opens files as Wine paths and keeps Wine warm" {
   fake_installed
   mkdir -p "$HOME/Documents/My Docs"
