@@ -128,9 +128,9 @@ oh_app_window() {
 oh_browser_link() {
   local url=$1 key
   [[ $url == https://* || $url == http://* ]] || oh_die "expected a web address"
-  for key in school work canvas moodle blackboard; do
-    if [[ $url == "${OH_CFG[portal_$key]:-}" ]]; then
-      oh_portal_valid "$url" || oh_die "invalid portal address"
+  for key in "${!OH_CFG[@]}"; do
+    if [[ $key == portal_* && $url == "${OH_CFG[$key]}" ]]; then
+      oh_portal_valid "$url" "${key#portal_}" || oh_die "invalid portal address"
       oh_app_window "$url" 0 login
       return
     fi

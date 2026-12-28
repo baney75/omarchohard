@@ -36,9 +36,30 @@ school|School portal||
 work|Work portal||
 canvas|Canvas||
 moodle|Moodle||
-blackboard|Blackboard||'
+blackboard|Blackboard||
+exams|Exam support||'
+OH_STANDARD_WEB_APPS=$OH_WEB_APPS
+
+oh_org_id() {
+  local LC_ALL=C
+  [[ $1 =~ ^org_[a-z]{1,24}$ ]]
+}
+
+# Only config keys become catalog rows. Resolve URLs separately at launch.
+oh_web_catalog() {
+  local key slug
+  oh_config_load
+  OH_WEB_APPS=$OH_STANDARD_WEB_APPS
+  for key in "${!OH_CFG[@]}"; do
+    [[ $key == portal_org_* ]] || continue
+    oh_org_id "${key#portal_}" || continue
+    slug=${key#portal_org_}
+    OH_WEB_APPS+=$'\n'"${key#portal_}|${slug^} (work)||"
+  done
+}
 
 oh_web_find() {
+  oh_web_catalog
   local row
   while IFS= read -r row; do
     [[ ${row%%|*} == "$1" ]] || continue
@@ -52,13 +73,16 @@ oh_web_find() {
 oh_portal_valid() {
   local LC_ALL=C label='[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?'
   local pattern="^https://(${label}[.])+[a-zA-Z]{2,63}(/(login|sso|my|dashboard|home))?/?$"
-  [[ $1 =~ $pattern ]]
+  [[ $1 =~ $pattern ]] && return 0
+  oh_org_id "${2:-}" || return 1
+  local store="^https://(${label}[.])+[a-zA-Z]{2,63}/Citrix/StoreWeb/?$"
+  [[ $1 =~ $store ]]
 }
 
 oh_web_resolve() {
   [[ -n $web_url ]] && return 0
   web_url=${OH_CFG[portal_$web_id]:-}
-  oh_portal_valid "$web_url" || oh_die "Set the official $web_name address with omarchohard portal $web_id https://portal.example.edu/"
+  oh_portal_valid "$web_url" "$web_id" || oh_die "Set the official $web_name address with omarchohard portal $web_id https://portal.example.edu/"
 }
 
 oh_web_enabled() { [[ ,${OH_CFG[workspace]:-}, == *",$1,"* ]]; }
@@ -112,12 +136,15 @@ oh_web_icon() {
   work) color=174644 glyph='M13 23H51V47H13Z M24 22V15H40V22 M13 33H51 M30 34V37H34V34' ;;
   canvas) color=943946 glyph='M23 18H16V51H48V18H41 M25 13H39V22H25Z M23 35L29 41 41 29' ;;
   moodle) color=8c4215 glyph='M12 18Q22 15 32 22Q42 15 52 18V46Q42 43 32 50Q22 43 12 46Z M32 22V50' ;;
+  exams) color=374151 glyph='M16 14H48V50H16Z M23 24H41 M23 32H33 M24 41L29 46L41 34' ;;
+  org_*) color=224c89 glyph='M12 21H52V49H12Z M24 21V15H40V21 M12 31L32 36L52 31 M32 33V40' ;;
   blackboard) color=374151 glyph='M13 16H51V43H13Z M20 43L17 51 M44 43L47 51 M20 26H36 M20 34H30' ;;
   esac
   printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#%s"/><path d="M42 0h8q14 0 14 14v8Z" fill="#76dfbf"/><path d="%s" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>\n' "$color" "$glyph"
 }
 
 oh_web_sync() {
+  oh_web_catalog
   local bin=$1 file tmp icon web_id web_name web_url web_groups
   mkdir -p "$OH_APPS_DIR" "$OH_ICON_DIR/scalable/apps"
   while IFS='|' read -r web_id web_name web_url web_groups; do
@@ -146,6 +173,7 @@ oh_web_sync() {
 }
 
 oh_web_doctor() {
+  oh_web_catalog
   local bin file web_id web_name web_url web_groups
   [[ -n ${OH_CFG[workspace]:-} ]] || return 0
   bin=$(oh_bin_path)
@@ -162,11 +190,11 @@ oh_web_doctor() {
 }
 
 oh_web_change() {
+  oh_web_catalog
   local action=$1 key match ids=, out='' web_id web_name web_url web_groups
   shift
-  oh_config_load
   for key in "$@"; do
-    [[ $key =~ ^[a-z]+$ ]] || oh_die "use a single app or bundle name per argument"
+    [[ $key =~ ^[a-z]+$ ]] || oh_org_id "$key" || oh_die "use a single app or bundle name per argument"
     match=''
     while IFS='|' read -r web_id web_name web_url web_groups; do
       [[ $key == "$web_id" || " $web_groups " == *" $key "* ]] || continue
@@ -192,19 +220,19 @@ oh_web_change() {
 
 oh_portal() {
   local web_id web_name web_url web_groups
-  [[ $# == 2 ]] && oh_web_find "$1" && [[ -z $web_url ]] ||
-    oh_die "usage: omarchohard portal school|work|canvas|moodle|blackboard HTTPS_URL"
-  oh_portal_valid "$2" || oh_die "Use the HTTPS site root or /login, /sso, /my, /dashboard or /home. Never paste a temporary link."
+  [[ $# == 2 ]] && { oh_org_id "$1" || { oh_web_find "$1" && [[ -z $web_url ]]; }; } ||
+    oh_die "usage: omarchohard portal school|work|exams|canvas|moodle|blackboard|org_NAME HTTPS_URL"
+  oh_portal_valid "$2" "$1" || oh_die "Use the HTTPS site root or /login, /sso, /my, /dashboard or /home. Never paste a temporary link."
   oh_config_load
   oh_config_set "portal_$1" "$2"
   oh_web_change add "$1"
 }
 
 oh_apps_menu() {
+  oh_web_catalog
   local web_id web_name web_url web_groups label mark result
   local -a choices=("Student bundle" "Office bundle" "Google bundle") picked=()
   local -A ids=(["Student bundle"]=student ["Office bundle"]=office ["Google bundle"]=google)
-  oh_config_load
   case ${1:-list} in
   repair)
     oh_web_change repair; return

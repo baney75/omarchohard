@@ -69,8 +69,15 @@ oh_ready_research() {
 
 oh_ready() {
   local mode=${1-all} result=0
+  if [[ $# == 1 && $mode == respondus ]]; then
+    echo "Unsupported: Respondus LockDown Browser does not list Linux. Virtual machines are not supported."
+    echo "Arrange a supported device or campus lab with your instructor before the exam."
+    echo "If your school provides an exam support portal, use omarchohard launch exams."
+    echo "https://support.respondus.com/hc/en-us/articles/4409607170459"
+    return 1
+  fi
   if (($# > 1)) || [[ $mode != meetings && $mode != research && $mode != all ]]; then
-    echo "Usage: omarchohard ready [meetings|research|all]" >&2
+    echo "Usage: omarchohard ready [meetings|research|respondus|all]" >&2
     return 2
   fi
   if [[ $mode != research ]]; then oh_ready_meetings || result=1; fi

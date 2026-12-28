@@ -72,7 +72,11 @@ research, CAD and how to open an installed app outside the catalog.
 For school or company SSO, use your organization's official HTTPS home page.
 Replace the examples below. Use the site root, or one of `/login`, `/sso`,
 `/my`, `/dashboard` and `/home`. Never paste a temporary link.
-Other portal names are `work`, `moodle` and `blackboard`.
+Other portal names are `work`, `moodle`, `blackboard` and `exams`.
+See [company software](docs/workflows.md#company-software) for named internal
+apps, Citrix and Windows desktops. For a proctored test, check
+[Respondus device requirements](docs/workflows.md#respondus-lockdown-browser)
+with `omarchohard ready respondus`.
 
 ```sh
 omarchohard portal school https://portal.example.edu/

@@ -68,7 +68,8 @@ Everyday
                          and OneDrive to the launcher and set file handlers
   apps [pick|repair]     Browse school and office apps or choose launchers
   add student|office|google  Add a bundle, or name apps such as gmail slack zoom
-  portal NAME HTTPS_URL  Connect school, work, canvas, moodle or blackboard
+  portal NAME HTTPS_URL  Connect school, work, exams, canvas, moodle or blackboard
+  portal org_NAME URL    Add a company app (NAME is 1 to 24 lowercase letters)
   login [--email ADDR]   Open Microsoft sign-in in your selected browser profile
   login google|APP       Sign in to Google, a portal or an app in that profile
   new doc|sheet|slides   Create a Google document, spreadsheet or presentation
@@ -78,6 +79,7 @@ Everyday
   launch --installed ID  Run any installed desktop entry by ID
   open FILE|URL          Open a document in the right app
   doctor [--json]        Check every launcher, handler and service
+  ready respondus        Check exam browser support on Omarchy
   ready [meetings|research|all]  Check screen sharing or local citation tools
   share [--link] FILE    Share through OneDrive (also in Files: right-click, Scripts)
   add APP... | remove APP...
