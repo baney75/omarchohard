@@ -20,6 +20,18 @@ notion|Notion|https://www.notion.so/|office
 trello|Trello|https://trello.com/|office
 canva|Canva|https://www.canva.com/|
 github|GitHub|https://github.com/|
+turbotax|TurboTax Online (US)|https://myturbotax.intuit.com/|
+taxact|TaxAct Online (US)|https://www.taxact.com/|
+quickbooks|QuickBooks Online|https://qbo.intuit.com/|
+xero|Xero|https://login.xero.com/|
+salesforce|Salesforce|https://login.salesforce.com/|
+docusign|Docusign|https://apps.docusign.com/|
+acrobat|Acrobat online|https://acrobat.adobe.com/|
+matlab|MATLAB Online|https://matlab.mathworks.com/|
+posit|Posit Cloud|https://posit.cloud/|
+colab|Google Colab|https://colab.research.google.com/|
+desmos|Desmos Graphing Calculator|https://www.desmos.com/calculator|
+onshape|Onshape|https://cad.onshape.com/|
 school|School portal||
 work|Work portal||
 canvas|Canvas||
@@ -84,6 +96,18 @@ oh_web_icon() {
   trello) color=224c89 glyph='M14 17H50V48H14Z M23 25V39 M32 25V32 M41 25V36' ;;
   canva) color=593757 glyph='M16 41L40 17 48 25 24 49 14 51Z M34 23L42 31 M16 41L24 49' ;;
   github) color=374151 glyph='M23 21L12 32 23 43 M41 21L52 32 41 43 M36 16L28 48' ;;
+  turbotax) color=224c89 glyph='M16 15H48V49H16Z M24 24H39 M23 36L29 42 41 30' ;;
+  taxact) color=593757 glyph='M18 13H46V51L39 47 32 51 25 47 18 51Z M26 23H38 M26 32H35' ;;
+  quickbooks) glyph='M13 17H51V47H13Z M24 17V47 M32 27H43 M32 37H39' ;;
+  xero) color=224c89 glyph='M15 32A17 17 0 1 0 49 32A17 17 0 1 0 15 32 M24 32H40 M32 24V40' ;;
+  salesforce) color=593757 glyph='M12 50H52 M18 42V36 M30 42V27 M42 42V19 M14 28L42 12H31' ;;
+  docusign) color=8c4215 glyph='M12 43Q28 10 27 28L22 45 32 35 35 41 49 28 M13 50H51' ;;
+  acrobat) color=943946 glyph='M18 13H36L46 23V51H18Z M36 13V23H46 M25 29H32 M25 36H40 M25 43H35' ;;
+  matlab) color=8c4215 glyph='M12 33H52 M32 13V51 M12 33Q22 3 32 33T52 33' ;;
+  posit) color=224c89 glyph='M13 14V50H51 M21 39H22 M24 25H25 M32 33H33 M37 19H38 M45 27H46' ;;
+  colab) color=593757 glyph='M15 15H49V49H15Z M11 23H19 M11 32H19 M11 41H19 M30 25L24 32 30 39 M39 25L45 32 39 39' ;;
+  desmos) glyph='M12 32H52 M32 13V51 M15 16Q32 76 49 16' ;;
+  onshape) color=374151 glyph='M32 12L51 22V42L32 52 13 42V22Z M13 22L32 32 51 22 M32 32V52' ;;
   school) color=174644 glyph='M12 26L32 14 52 26Z M19 33V43 M32 33V43 M45 33V43 M13 50H51' ;;
   work) color=174644 glyph='M13 23H51V47H13Z M24 22V15H40V22 M13 33H51 M30 34V37H34V34' ;;
   canvas) color=943946 glyph='M23 18H16V51H48V18H41 M25 13H39V22H25Z M23 35L29 41 41 29' ;;
