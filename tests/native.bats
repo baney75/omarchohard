@@ -926,19 +926,45 @@ PY
   [ "$(cat "$XDG_CONFIG_HOME/omarchohard/config")" = "$before" ]
 }
 
+@test "cold Word opens a blank document from the launcher and native run" {
+  fake_installed
+  printf 'open_with=native\n' >>"$XDG_CONFIG_HOME/omarchohard/config"
+  # A Word in another prefix cannot take this launch.
+  PREFIX=$HOME/other fake_resident
+  DISPLAY=:9 run "$OH" open --app word
+  [ "$status" -eq 0 ]
+  wait_for 'Office16/WINWORD\.EXE' "$HOME/wine.log"
+  grep -Fxq "$OFFICE/WINWORD.EXE /w" "$HOME/wine.log"
+  : >"$HOME/wine.log"
+  DISPLAY=:9 run "$OH" native run word
+  [ "$status" -eq 0 ]
+  wait_for 'Office16/WINWORD\.EXE /w$' "$HOME/wine.log"
+}
+
+@test "cold Word switch leaves existing Word handoff and other apps alone" {
+  fake_installed
+  : >"$OFFICE/EXCEL.EXE"
+  DISPLAY=:9 run "$OH" native run excel
+  [ "$status" -eq 0 ]
+  wait_for 'Office16/EXCEL\.EXE$' "$HOME/wine.log"
+  fake_resident
+  DISPLAY=:9 run "$OH" native run word
+  [ "$status" -eq 0 ]
+  wait_for 'Office16/WINWORD\.EXE$' "$HOME/wine.log"
+  run grep -Fq ' /w' "$HOME/wine.log"
+  [ "$status" -eq 1 ]
+}
+
 @test "native run opens files as Wine paths and keeps Wine warm" {
   fake_installed
   mkdir -p "$HOME/Documents/My Docs"
   cp "$FIXTURES/test.docx" "$HOME/Documents/My Docs/Report.docx"
   DISPLAY=:9 run "$OH" native run word "$HOME/Documents/My Docs/Report.docx"
   [ "$status" -eq 0 ]
-  for _ in $(seq 50); do
-    [ -s "$HOME/wine.log" ] && break
-    sleep 0.1
-  done
+  wait_for 'Office16/WINWORD\.EXE' "$HOME/wine.log"
   home=$(readlink -f "$HOME")
   winpath="Z:${home//\//\\}\\Documents\\My Docs\\Report.docx"
-  grep -qF "Office16/WINWORD.EXE $winpath" "$HOME/wine.log"
+  grep -Fxq "$OFFICE/WINWORD.EXE $winpath" "$HOME/wine.log"
   grep -qx -- '-p600' "$HOME/wineserver.log"
   grep -qx 'idle-watch' "$HOME/systemd-run.log"
   run "$OH" native run word
