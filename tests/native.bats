@@ -961,13 +961,10 @@ PY
   cp "$FIXTURES/test.docx" "$HOME/Documents/My Docs/Report.docx"
   DISPLAY=:9 run "$OH" native run word "$HOME/Documents/My Docs/Report.docx"
   [ "$status" -eq 0 ]
-  for _ in $(seq 50); do
-    [ -s "$HOME/wine.log" ] && break
-    sleep 0.1
-  done
+  wait_for 'Office16/WINWORD\.EXE' "$HOME/wine.log"
   home=$(readlink -f "$HOME")
   winpath="Z:${home//\//\\}\\Documents\\My Docs\\Report.docx"
-  grep -qF "Office16/WINWORD.EXE $winpath" "$HOME/wine.log"
+  grep -Fxq "$OFFICE/WINWORD.EXE $winpath" "$HOME/wine.log"
   grep -qx -- '-p600' "$HOME/wineserver.log"
   grep -qx 'idle-watch' "$HOME/systemd-run.log"
   run "$OH" native run word
