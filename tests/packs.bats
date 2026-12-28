@@ -21,6 +21,32 @@ setup() {
   [ ! -e "$APPS/omarchohard-docs.desktop" ]
 }
 
+@test "dry runs and terminal-free imports only preview the list" {
+  export OMARCHOHARD_TTY=$HOME/answers
+  printf '1,4\ny\n' >"$OMARCHOHARD_TTY"
+  OMARCHOHARD_DRY_RUN=1 "$OH" import "$pack"
+  OMARCHOHARD_DRY_RUN=1 "$OH" import "$pack" --apply
+  run env -u OMARCHOHARD_TTY setsid -fw "$OH" import "$pack" </dev/null
+  [ "$status" -eq 0 ]
+  [[ $output == *"Preview only."* ]]
+  cmp "$cfg" "$HOME/before"
+  [ ! -e "$HOME/packages" ]
+  [ ! -e "$APPS/omarchohard-docs.desktop" ]
+}
+
+@test "a portal configured during selection cannot be overwritten by the pack" {
+  unset OMARCHOHARD_NO_GUM
+  export OMARCHOHARD_TTY=$HOME/answers
+  : >"$OMARCHOHARD_TTY"
+  # shellcheck disable=SC2016
+  stub gum 'echo portal_org_help=https://other.example.org/ >>"$XDG_CONFIG_HOME/omarchohard/config"; echo "org_help  https://help.example.org/"'
+  run "$OH" import "$pack"
+  [ "$status" -ne 0 ]
+  [[ $output == *"Settings changed"* ]]
+  grep -Fxq portal_org_help=https://other.example.org/ "$cfg"
+  [ ! -e "$APPS/omarchohard-org_help.desktop" ]
+}
+
 @test "apply keeps existing settings and adds just web apps, with opt-in address export" {
   printf 'channel=nightly\nprofile=isolated\n' >>"$cfg"
   "$OH" add classroom

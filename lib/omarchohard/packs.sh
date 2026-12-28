@@ -4,7 +4,7 @@ oh_pack_read() {
   local file=$1
   [[ -f $file ]] || oh_die "Choose a local JSON file."
   # Restrict strings before moving them across the JSON / shell boundary.
-  head -c 65537 -- "$file" | jq -Rrs '
+  head -c 65537 <"$file" | jq -Rrs '
     def names: type == "array" and length <= 64 and length == (unique|length);
     def valid:
       type == "object" and (keys - ["format","apps","portals","packages"] == []) and
@@ -38,6 +38,10 @@ oh_pack_export() {
      portals:[$rows[] | select(length==2) | {id:.[0],url:.[1]}], packages:[]}'
 }
 
+oh_pack_revision() {
+  if [[ -e $OH_CONFIG ]]; then sha256sum <"$OH_CONFIG"; fi
+}
+
 oh_pack_import() {
   local file=${1:-} mode=${2:---choose} rows type id url label chosen web_id web_name web_url web_groups
   local -a choices=() packages=() apps=()
@@ -48,6 +52,8 @@ oh_pack_import() {
   [[ -n $rows ]] || {
     oh_say "No apps in this pack."; return 0
   }
+  local revision
+  revision=$(oh_pack_revision)
   oh_config_load
   while IFS='|' read -r type id url; do
     case $type in
@@ -71,7 +77,7 @@ oh_pack_import() {
     ids[$label]=$id
     choices+=("$label")
   done <<<"$rows"
-  if [[ $mode == --preview ]] || { [[ $mode == --choose ]] && ! oh_ui_interactive; }; then
+  if oh_dry || [[ $mode == --preview ]] || { [[ $mode == --choose ]] && ! oh_ui_interactive; }; then
     printf '%s\n' "${choices[@]}"
     oh_say "Preview only. Use --apply to add the web apps. Native packages need confirmation in a terminal."
     return 0
@@ -93,10 +99,12 @@ oh_pack_import() {
     else
       oh_say "Review these packages from your configured Arch repositories: ${packages[*]}"
       oh_ui_confirm "Install these packages with pacman?" no || return 0
-      sudo pacman -S --needed -- "${packages[@]}" || oh_die "Package installation failed. No web apps added. Correct the error and retry."
+      [[ $(oh_pack_revision) == "$revision" ]] || oh_die "Settings changed. Review the list again."
+      oh_run sudo pacman -S --needed -- "${packages[@]}" || oh_die "Package installation failed. No web apps added. Correct the error and retry."
     fi
   fi
   (("${#apps[@]}")) || return 0
+  [[ $(oh_pack_revision) == "$revision" ]] || oh_die "Settings changed. Review the list again."
   for id in "${apps[@]}"; do
     if [[ -n ${addresses[$id]:-} && -z ${OH_CFG[portal_$id]:-} ]]; then
       oh_config_set "portal_$id" "${addresses[$id]}"
@@ -107,6 +115,9 @@ oh_pack_import() {
 
 oh_pack_menu() {
   local choice file name url
+  if oh_dry; then
+    oh_say "Use omarchohard import FILE --preview to check an app list."; return 0
+  fi
   oh_ui_interactive || oh_die "Use omarchohard add APP or omarchohard import FILE --preview"
   oh_ui_open
   choice=$(oh_ui_choose "Add software" "Choose apps" "Add a company web app" "Import an app list") || return 1
