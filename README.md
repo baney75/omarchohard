@@ -58,11 +58,16 @@ omarchohard add student       # Classroom, Scholar, Zotero, Overleaf and more
 omarchohard add office        # Slack, Meet, Zoom, Notion, Trello and more
 omarchohard add google        # Google Workspace, including Forms and Keep
 omarchohard add github canva
+omarchohard launch turbotax   # Open TurboTax Online (US) without pinning it
+omarchohard add quickbooks docusign matlab
 omarchohard remove zoom
 omarchohard login google
 omarchohard launch drive
 omarchohard new doc           # also sheet or slides
 ```
+
+See [everyday apps](docs/everyday.md) for tax software, accounting, PDF tools,
+research, CAD and how to open an installed app outside the catalog.
 
 For school or company SSO, use your organization's official HTTPS home page.
 Replace the examples below. Use the site root, or one of `/login`, `/sso`,
