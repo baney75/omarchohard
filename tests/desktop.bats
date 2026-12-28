@@ -675,10 +675,7 @@ JSON
   "$OH" open --app word
   cp "$FIXTURES/test.xlsx" "$HOME/Budget.xlsx"
   xdg-open "$HOME/Budget.xlsx"
-  for _ in $(seq 50); do
-    [ "$(wc -l <"$HOME/winapps.log" 2>/dev/null)" = 2 ] && break
-    sleep 0.1
-  done
+  wait_for_calls "$HOME/winapps.log" 2
   [ "$(cat "$HOME/winapps.log")" = "$(printf 'word-o365\nexcel-o365 %s' "$HOME/Budget.xlsx")" ]
   [ ! -s "$HOME/chromium.log" ]
 }
@@ -727,10 +724,7 @@ freerdp_stub() {
   run "$OH" open --app word
   cp "$FIXTURES/test.docx" "$HOME/Notes.docx"
   run "$OH" open --app word "$HOME/Notes.docx"
-  for _ in $(seq 50); do
-    [ "$(wc -l <"$HOME/winapps.log" 2>/dev/null)" = 2 ] && break
-    sleep 0.1
-  done
+  wait_for_calls "$HOME/winapps.log" 2
   [ "$(cat "$HOME/winapps.log")" = "$(printf '/dev/null word-o365\n/dev/null word-o365 %s' "$HOME/Notes.docx")" ]
   # shellcheck disable=SC2016
   stub xfreerdp3 'printf "%s\n" "${KRB5_CONFIG:-unset}" >"$HOME/rdp.env"; cat >/dev/null'
@@ -1091,6 +1085,7 @@ fake_agent() {
   exec {lk}>&-
   [ "$status" -eq 0 ]
   [ -z "$(ls "$AGENT"/*.go 2>/dev/null)" ]
+  wait_for_calls "$HOME/winapps.log"
   [ "$(cat "$HOME/winapps.log")" = word-o365 ]
 }
 
@@ -1160,6 +1155,7 @@ esac'
   stub xfreerdp3 'cat >/dev/null; exit 131'
   run "$OH" desktop open word
   [ "$status" -eq 0 ]
+  wait_for_calls "$HOME/winapps.log"
   [ "$(cat "$HOME/winapps.log")" = word-o365 ]
   [ -z "$(ls "$AGENT"/*.go "$AGENT"/*.late 2>/dev/null)" ]
   [ "$(sed -n 5p "$AGENT/first.cmd")" = "$(printf 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%s" -Queue "%s"\r' '\\tsclient\home\.local\share\omarchohard\vm\agent.ps1' '\\tsclient\home\.local\state\omarchohard\agent')" ]
@@ -1171,25 +1167,26 @@ esac'
   stub docker 'case "$1" in inspect) echo exited ;; esac; exit 0'
   run "$OH" desktop open excel
   [ "$status" -eq 0 ]
-  # WinApps starts detached. Wait for the stub to record the actual call.
-  for _ in $(seq 50); do
-    [ -s "$HOME/winapps.log" ] && break
-    sleep 0.1
-  done
+  wait_for_calls "$HOME/winapps.log"
   [ "$(cat "$HOME/winapps.log")" = excel-o365 ]
   [ ! -e "$HOME/rdp.args" ]
 }
 
 @test "desktop_agent=off, or a state folder outside home, keeps every launch on WinApps" {
   agent_on
+  # Reproduce a detached launcher that writes after the CLI returns.
+  # shellcheck disable=SC2016
+  stub winapps 'sleep 0.3; printf "%s\n" "$*" >>"$HOME/winapps.log"'
   printf 'desktop_agent=off\n' >>"$XDG_CONFIG_HOME/omarchohard/config"
   run "$OH" desktop open powerpoint
   [ "$status" -eq 0 ]
+  wait_for_calls "$HOME/winapps.log"
   [ "$(cat "$HOME/winapps.log")" = powerpoint-o365 ]
   sed -i '/^desktop_agent=off$/d' "$XDG_CONFIG_HOME/omarchohard/config"
   XDG_STATE_HOME=$BATS_TEST_TMPDIR/state run "$OH" desktop open onenote
   [ "$status" -eq 0 ]
-  [ "$(tail -n1 "$HOME/winapps.log")" = onenote-o365 ]
+  wait_for_calls "$HOME/winapps.log" 2
+  [ "$(cat "$HOME/winapps.log")" = "$(printf 'powerpoint-o365\nonenote-o365')" ]
   [ ! -e "$HOME/rdp.args" ]
 }
 
@@ -1227,11 +1224,7 @@ esac'
   run "$OH" desktop open word
   [ "$status" -eq 0 ]
   [ "$SECONDS" -lt 10 ]
-  # WinApps starts detached, so its log can lag behind open's exit.
-  for _ in $(seq 50); do
-    [ -s "$HOME/winapps.log" ] && break
-    sleep 0.1
-  done
+  wait_for_calls "$HOME/winapps.log"
   [ "$(cat "$HOME/winapps.log")" = word-o365 ]
   [ -z "$(ls "$AGENT"/*.go "$AGENT"/*.late 2>/dev/null)" ]
   for _ in $(seq 100); do

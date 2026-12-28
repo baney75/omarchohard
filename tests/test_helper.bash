@@ -106,3 +106,16 @@ office_src_files() {
   printf '%s\n' "Office/Data/v64_$1.cab"
   for f in i640.cab s640.cab s641033.cab stream.x64.en-us.dat stream.x64.x-none.dat; do printf 'Office/Data/%s/%s\n' "$1" "$f"; done
 }
+
+# Launchers detach. Wait for complete lines before checking exact arguments.
+wait_for_calls() {
+  local log=$1 count=${2:-1} i
+  for ((i = 0; i <= 50; i++)); do
+    ((i == 0)) || sleep 0.1
+    if [[ -s $log ]] && (($(wc -l <"$log") >= count)); then
+      return 0
+    fi
+  done
+  echo "Timed out waiting for $count call(s) in ${log##*/}" >&2
+  return 1
+}
