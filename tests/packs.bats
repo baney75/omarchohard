@@ -134,3 +134,58 @@ setup() {
   [ -f "$APPS/omarchohard-slack.desktop" ]
   [ ! -e "$HOME/packages" ]
 }
+
+@test "a manifest cannot hide entries behind newlines or duplicate JSON keys" {
+  for field in '"packages":["ignored\napp|docs\nvalid"]' '"apps":["\ndocs"]' '"packages":["\nvalid"]' '"apps":["a\ndocs"]' '"portals":[{"id":"\norg_help","url":"https://help.example.org/"}]' '"portals":[{"id":"school","url":"a\nhttps://help.example.org/"}]' '"apps":["missing"],"apps":["docs"]' '"portals":[{"id":"school","id":"work","url":"https://help.example.org/"}]'; do
+    printf '{"format":"omarchohard-apps-v1",%s}\n' "$field" >"$pack"
+    run "$OH" import "$pack" --apply
+    [ "$status" -ne 0 ]
+    cmp "$cfg" "$HOME/before"
+    [ ! -e "$APPS/omarchohard-docs.desktop" ]
+  done
+}
+
+@test "valid JSON at the byte and list limits passes but one more is refused" {
+  jq -cn '{format:"omarchohard-apps-v1",packages:[range(64)|"p\(.)"]}' >"$pack"
+  printf '%*s' "$((65536 - $(wc -c <"$pack")))" '' >>"$pack"
+  "$OH" import "$pack" --preview
+  printf ' ' >>"$pack"
+  run "$OH" import "$pack" --preview
+  [ "$status" -ne 0 ]
+  jq '.packages+=["one-more"]' "$pack" >"$HOME/long.json"
+  run "$OH" import "$HOME/long.json" --preview
+  [ "$status" -ne 0 ]
+}
+
+@test "two competing addresses cannot both win an import" {
+  sed 's/help.example.org/other.example.org/' "$pack" >"$HOME/other.json"
+  exec 8<"$XDG_CONFIG_HOME/omarchohard"
+  flock -x 8
+  "$OH" import "$pack" --apply 8<&- &
+  first=$!
+  "$OH" import "$HOME/other.json" --apply 8<&- &
+  second=$!
+  flock -u 8
+  wins=0
+  if wait "$first"; then wins=$((wins + 1)); fi
+  if wait "$second"; then wins=$((wins + 1)); fi
+  [ "$wins" = 1 ]
+  [ "$(grep -c '^portal_org_help=' "$cfg")" = 1 ]
+  grep -Fq "$(sed -n 's/^portal_org_help=//p' "$cfg")" "$APPS/omarchohard-org_help.desktop"
+}
+
+@test "a name taken while entering a company address stays with its original owner" {
+  unset OMARCHOHARD_NO_GUM
+  export OMARCHOHARD_TTY=$HOME/answers
+  : >"$OMARCHOHARD_TTY"
+  # shellcheck disable=SC2016
+  stub gum 'case "$*" in
+    choose*) echo "Add a company web app" ;;
+    *"Short name"*) echo payroll ;;
+    *) echo portal_org_payroll=https://other.example.org/ >>"$XDG_CONFIG_HOME/omarchohard/config"; echo https://pay.example.org/ ;;
+  esac'
+  run "$OH" add
+  [ "$status" -ne 0 ]
+  [[ $output == *"Settings changed"* ]]
+  grep -Fxq portal_org_payroll=https://other.example.org/ "$cfg"
+}

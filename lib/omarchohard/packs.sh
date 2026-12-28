@@ -3,22 +3,49 @@
 oh_pack_read() {
   local file=$1
   [[ -f $file ]] || oh_die "Choose a local JSON file."
-  # Restrict strings before moving them across the JSON / shell boundary.
-  head -c 65537 <"$file" | jq -Rrs '
-    def names: type == "array" and length <= 64 and length == (unique|length);
-    def valid:
-      type == "object" and (keys - ["format","apps","portals","packages"] == []) and
-      .format == "omarchohard-apps-v1" and
-      (.apps | names and all(.[]; type == "string" and test("^[a-z]{1,32}\\z"))) and
-      (.packages | names and all(.[]; type == "string" and test("^[a-z0-9][a-z0-9+._-]{0,63}\\z"))) and
-      (.portals | type == "array" and (map(.id) | names) and all(.[];
-        type == "object" and keys == ["id","url"] and
-        (.id | type == "string" and test("^[a-z_]{1,32}\\z")) and
-        (.url | type == "string" and length <= 255 and test("^https://[A-Za-z0-9./-]+\\z"))));
-    if utf8bytelength > 65536 then error("size") else fromjson end |
-    {apps:[], portals:[], packages:[]} + . |
-    if valid then (.apps[] | "app|"+.), (.portals[] | "portal|"+.id+"|"+.url), (.packages[] | "package|"+.)
-    else error("format") end' 2>/dev/null
+  # Reject duplicate keys before a JSON decoder can discard earlier values.
+  /usr/bin/python3 -I -S - "$file" 2>/dev/null <<'PACK'
+import json, re, sys
+
+def unique(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError
+    return obj
+
+def field(value, pattern):
+    if not isinstance(value, str) or not re.fullmatch(pattern, value):
+        raise ValueError
+    return value
+
+with open(sys.argv[1], "rb") as source:
+    data = source.read(65537)
+if len(data) > 65536:
+    raise ValueError
+pack = json.loads(data.decode("utf-8"), object_pairs_hook=unique)
+if not isinstance(pack, dict) or pack.pop("format") != "omarchohard-apps-v1":
+    raise ValueError
+if pack.keys() - {"apps", "packages", "portals"}:
+    raise ValueError
+for kind, pattern in (("app", "[a-z]{1,32}"), ("portal", "[a-z_]{1,32}"),
+                      ("package", "[a-z0-9][a-z0-9+._-]{0,63}")):
+    entries = pack.get(kind + "s", [])
+    if not isinstance(entries, list) or len(entries) > 64:
+        raise ValueError
+    seen = set()
+    for entry in entries:
+        suffix = ""
+        if kind == "portal":
+            if not isinstance(entry, dict) or entry.keys() != {"id", "url"}:
+                raise ValueError
+            suffix = "|" + field(entry["url"], "https://[A-Za-z0-9./-]{1,247}")
+            entry = entry["id"]
+        name = field(entry, pattern)
+        if name in seen:
+            raise ValueError
+        seen.add(name)
+        print(kind + "|" + name + suffix)
+PACK
 }
 
 oh_pack_export() {
@@ -42,12 +69,23 @@ oh_pack_revision() {
   if [[ -e $OH_CONFIG ]]; then sha256sum <"$OH_CONFIG"; fi
 }
 
+# Hold the directory lock through the last write, even when config is renamed.
+oh_pack_lock() {
+  mkdir -p "$OH_CONFIG_DIR"
+  exec {pack_fd}<"$OH_CONFIG_DIR"
+  flock -w 5 "$pack_fd" || oh_die "Another import is busy. Try again."
+  [[ $(oh_pack_revision) == "$1" ]] || oh_die "Settings changed. Review the list again."
+  OH_CFG_LOADED=0
+  oh_config_load
+}
+
 oh_pack_import() {
   local file=${1:-} mode=${2:---choose} rows type id url label chosen web_id web_name web_url web_groups
   local -a choices=() packages=() apps=()
   local -A ids=() addresses=() native=()
   [[ $# -ge 1 && $# -le 2 && $mode =~ ^--(choose|preview|apply)$ ]] ||
     oh_die "usage: omarchohard import FILE [--preview|--apply]"
+  [[ -x /usr/bin/python3 ]] || oh_die "Install Python to read local app lists."
   rows=$(oh_pack_read "$file") || oh_die "Invalid app pack. Use omarchohard-apps-v1, at most 64 KiB."
   [[ -n $rows ]] || {
     oh_say "No apps in this pack."; return 0
@@ -73,6 +111,7 @@ oh_pack_import() {
       label="Arch package: $id"
       native[$label]=1
       ;;
+    *) oh_die "Unknown app list entry." ;;
     esac
     ids[$label]=$id
     choices+=("$label")
@@ -104,7 +143,7 @@ oh_pack_import() {
     fi
   fi
   (("${#apps[@]}")) || return 0
-  [[ $(oh_pack_revision) == "$revision" ]] || oh_die "Settings changed. Review the list again."
+  oh_pack_lock "$revision"
   for id in "${apps[@]}"; do
     if [[ -n ${addresses[$id]:-} && -z ${OH_CFG[portal_$id]:-} ]]; then
       oh_config_set "portal_$id" "${addresses[$id]}"
@@ -114,7 +153,7 @@ oh_pack_import() {
 }
 
 oh_pack_menu() {
-  local choice file name url
+  local choice file name url revision
   if oh_dry; then
     oh_say "Use omarchohard import FILE --preview to check an app list."; return 0
   fi
@@ -127,10 +166,12 @@ oh_pack_menu() {
     name=$(oh_ui_input "Short name (lowercase letters)" payroll) || return 1
     [[ -n $name ]] || return 0
     oh_org_id "org_$name" || oh_die "Use 1 to 24 lowercase letters."
+    revision=$(oh_pack_revision)
     oh_config_load
     [[ -z ${OH_CFG[portal_org_$name]:-} ]] || oh_die "That name is already in use. Choose another."
     url=$(oh_ui_input "Official HTTPS home page" https://pay.example.org/) || return 1
     [[ -n $url ]] || return 0
+    oh_pack_lock "$revision"
     oh_portal "org_$name" "$url"
     ;;
   "Import an app list")

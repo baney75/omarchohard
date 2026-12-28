@@ -4,7 +4,7 @@ Run `omarchohard add` in a terminal. Choose apps from the catalog, give an inter
 
 ## Use a list from work or school
 
-1. Save the JSON file and run `omarchohard import ~/Downloads/team.json`.
+1. The importer uses Python 3 from Arch. Save the JSON file and run `omarchohard import ~/Downloads/team.json`.
 2. Check the destinations. Use Space and Enter to choose what to add. In the plain terminal enter the numbers you want. An empty selection changes nothing.
 3. Native Arch packages have a separate confirmation. Check the package manager's transaction before proceeding. The list cannot add repositories or run an installer script.
 
