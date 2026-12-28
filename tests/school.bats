@@ -3,6 +3,8 @@ load test_helper
 
 setup() {
   oh_sandbox
+  # Wait for the browser stub so a detached launch cannot outlive an assertion.
+  stub setsid 'exec /usr/bin/setsid --wait "$@"'
   cfg=$XDG_CONFIG_HOME/omarchohard/config
   printf 'profile=isolated\nchannel=nightly\n' >>"$cfg"
   export OMARCHOHARD_NO_GUM=1 OMARCHOHARD_TTY="$HOME/answers"
@@ -22,7 +24,9 @@ setup() {
   [[ $output == *"individual apps"* ]]
   "$OH" remove sheets slides calendar meet forms classroom
   cmp "$cfg" "$HOME/before"
-  [ ! -e "$MIMEAPPS" ] && [ ! -e "$HOME/chromium.log" ] && [ ! -e "$HOME/systemctl.log" ]
+  [ ! -e "$MIMEAPPS" ]
+  [ ! -e "$HOME/chromium.log" ]
+  [ ! -e "$HOME/systemctl.log" ]
 }
 
 @test "teachers can select the bundle with the keyboard and open Forms in the chosen profile" {
@@ -45,6 +49,10 @@ setup() {
   run "$OH" exam guide
   [ "$status" -eq 0 ]
   [[ $output == *"Linux, Wine"*"exam loaners"*"Teachers"* ]]
+  guide=$output
+  run env -u OMARCHOHARD_TTY setsid -f "$OH" exam </dev/null
+  [ "$status" -eq 0 ]
+  [ "$output" = "$guide" ]
   run "$OH" exam respondus
   [ "$status" -eq 1 ]
   [[ $output == *"Unsupported:"*"Virtual machines and Wine"*"practice test"* ]]
@@ -57,7 +65,8 @@ setup() {
   [ "$status" -eq 1 ]
   [[ $output == *"Unsupported:"* ]]
   cmp "$cfg" "$HOME/before"
-  [ ! -e "$HOME/systemctl.log" ] && [ ! -e "$HOME/chromium.log" ]
+  [ ! -e "$HOME/systemctl.log" ]
+  [ ! -e "$HOME/chromium.log" ]
 }
 
 @test "school testing resources resolve only selected home pages, including after failed setup" {
@@ -77,17 +86,24 @@ setup() {
 }
 
 @test "direct attempt URLs, changed config and unknown exam targets never reach the browser" {
+  cp "$cfg" "$HOME/before"
   for url in 'https://lms.example.edu/mod/quiz/attempt.php?attempt=42' 'https://campus.example.edu/courses/1/quizzes/2' 'https://user:pwd@example.edu/' 'https://example.edu/#token'; do
+    cp "$HOME/before" "$cfg"
     run "$OH" portal practice "$url"
     [ "$status" -ne 0 ]
     printf 'portal_practice=%s\n' "$url" >>"$cfg"
-    OMARCHOHARD_DRY_RUN=1 run "$OH" exam practice
+    run "$OH" exam practice
     [ "$status" -ne 0 ]
-    [[ $output != *"would run:"* && $output != *"$url"* ]]
+    [[ $output == *"omarchohard portal practice "* && $output != *"$url"* ]]
+    [ ! -e "$HOME/chromium.log" ]
   done
   run "$OH" exam org_test
   [ "$status" -ne 0 ]
   run "$OH" exam forms https://example.edu/
   [ "$status" -ne 0 ]
   [ ! -e "$HOME/chromium.log" ]
+  cp "$HOME/before" "$cfg"
+  "$OH" portal practice https://school.example.edu/home
+  "$OH" exam practice
+  grep -Fq -- '--new-window https://school.example.edu/home' "$HOME/chromium.log"
 }
