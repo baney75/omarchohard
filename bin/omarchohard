@@ -16,6 +16,7 @@ modules=(apps browser workspace integrate open onedrive release doctor desktop n
 case ${1:-} in
 win) modules=(windows) ;;
 ready) modules=(ready) ;;
+exam) modules=(ready setup browser workspace) ;;
 import | export) modules=(apps browser workspace integrate setup packs) ;;
 version | --version | -V | help | --help | -h) modules=() ;;
 launch)
@@ -72,7 +73,7 @@ Everyday
   add                    Choose shortcuts, add a web app or import a list
   import FILE            Choose apps from a local JSON file. --preview or --apply
   export [--include-portals]  Write your app choices to standard output
-  portal NAME HTTPS_URL  Connect school, work, exams, canvas, moodle or blackboard
+  portal NAME HTTPS_URL  Connect school, work, exams, practice, loaners or a course site
   portal org_NAME URL    Add a company app (NAME is 1 to 24 lowercase letters)
   login [--email ADDR]   Open Microsoft sign-in in your selected browser profile
   login google|APP       Sign in to Google, a portal or an app in that profile
@@ -83,6 +84,9 @@ Everyday
   launch --installed ID  Run any installed desktop entry by ID
   open FILE|URL          Open a document in the right app
   doctor [--json]        Check every launcher, handler and service
+  exam [guide|respondus|practice|loaners|exams]  Prepare for an exam
+  exam school|canvas|moodle|blackboard|classroom|forms  Open a course or Forms
+  add teacher            Add eight classroom tools without changing file handlers
   ready respondus        Check exam browser support on Omarchy
   ready [meetings|research|all]  Check screen sharing or local citation tools
   share [--link] FILE    Share through OneDrive (also in Files: right-click, Scripts)
@@ -177,6 +181,7 @@ main() {
   launch) oh_launch "$@" ;;
   open) oh_open "$@" ;;
   doctor) oh_doctor "$@" ;;
+  exam) oh_exam "$@" ;;
   ready) oh_ready "$@" ;;
   onedrive) oh_onedrive "$@" ;;
   prewarm) oh_prewarm "$@" ;;

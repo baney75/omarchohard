@@ -54,9 +54,11 @@ omarchohard apps pick
 
 Run `omarchohard apps` to see the catalog and bundle membership. Add individual
 apps or a bundle. Adding a bundle keeps your current launchers. Removing a
-bundle removes its listed apps, including ones shared with another bundle.
+student, office or google bundle removes its listed apps, including shared ones.
+For the teacher set, remove individual names to keep your other tools.
 
 ```sh
+omarchohard add teacher       # Classroom, Forms, Meet, Drive, Docs, Sheets, Slides and Calendar
 omarchohard add student       # Classroom, Scholar, Zotero, Overleaf and more
 omarchohard add office        # Slack, Meet, Zoom, Notion, Trello and more
 omarchohard add google        # Google Workspace, including Forms and Keep
@@ -75,7 +77,9 @@ research, CAD and how to open an installed app outside the catalog.
 For school or company SSO, use your organization's official HTTPS home page.
 Replace the examples below. Use the site root, or one of `/login`, `/sso`,
 `/my`, `/dashboard` and `/home`. Never paste a temporary link.
-Other portal names are `work`, `moodle`, `blackboard` and `exams`.
+Other portal names include `work`, `moodle` and `blackboard`.
+Run [`omarchohard exam`](docs/workflows.md#exam-preparation) to find your
+course, practice instructions, testing support or loaner desk.
 See [company software](docs/workflows.md#company-software) for named internal
 apps, Citrix and Windows desktops. For a proctored test, check
 [Respondus device requirements](docs/workflows.md#respondus-lockdown-browser)
